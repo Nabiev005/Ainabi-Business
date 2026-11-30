@@ -63,6 +63,8 @@ export const PERMISSIONS = {
   "customers.manage": ["OWNER", "ADMIN", "CASHIER"],
   // Deleting a customer unlinks them from their sales/warranties.
   "customers.delete": MANAGEMENT,
+  // CRM setup (templates, rules, tags, fields, what sellers may do).
+  "crm.settings": MANAGEMENT,
 
   "debts.view": ["OWNER", "ADMIN", "ACCOUNTANT", "CASHIER"],
   "debts.create": FINANCE,

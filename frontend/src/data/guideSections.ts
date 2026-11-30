@@ -27,6 +27,8 @@ import {
   Warehouse,
   Wrench,
   type LucideIcon,
+  CalendarClock,
+  HeartHandshake,
 } from "lucide-react";
 
 export interface GuideSection {
@@ -50,6 +52,8 @@ const GUIDE_KEYS = [
   { key: "repairs", icon: Wrench },
   { key: "branches", icon: MapPin },
   { key: "customers", icon: Users },
+  { key: "crm", icon: HeartHandshake },
+  { key: "installment", icon: CalendarClock },
   { key: "bonus", icon: Gift },
   { key: "debts", icon: Wallet },
   { key: "suppliers", icon: Truck },

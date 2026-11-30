@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as crm from "../../src/services/crm.service";
-import { activitySchema, crmProfileSchema, segmentQuerySchema } from "../../src/validators/crm.validator";
-import { newCustomer, newProduct, newShop, prisma, sell } from "./helpers";
+import { activitySchema, createLeadSchema, crmProfileSchema, segmentQuerySchema } from "../../src/validators/crm.validator";
+import { crmSettingsSchema } from "../../src/config/crmSettings";
+import { newCustomer, newEmployee, newProduct, newShop, prisma, sell } from "./helpers";
 
 const DAY = 86_400_000;
 const segment = (businessId: string, q: Record<string, unknown>) => crm.listSegment(businessId, segmentQuerySchema.parse(q));
@@ -103,4 +104,130 @@ test("crm: notes, follow-ups due today/overdue, and closing them", async () => {
   const timeline = await crm.listActivities(shop.businessId, c.id);
   assert.equal(timeline.items.length, 3);
   assert.equal(timeline.items[0].employeeName, "Ээси");
+});
+
+test("crm leads: waiting for a product lights up when it's in stock, until the customer is told", async () => {
+  const shop = await newShop({ plan: "MAX" });
+  const iphone = await newProduct(shop, { name: "iPhone 15", quantity: 0, salePrice: 90_000 });
+  const known = await newCustomer(shop, { name: "Белгилүү кардар", phone: "+996700000111" });
+
+  const walkIn = await crm.createLead(shop.businessId, shop.ownerId, createLeadSchema.parse({ name: "Көчөдөн келген", phone: "+996555000222", productId: iphone.id, budget: 85_000 }));
+  assert.equal(walkIn.wanted, "iPhone 15", "the product name when nothing else is written");
+  assert.equal(walkIn.ready, false);
+  const fromCustomer = await crm.createLead(shop.businessId, shop.ownerId, createLeadSchema.parse({ customerId: known.id, wanted: "Samsung S24, кара" }));
+  assert.equal(fromCustomer.name, "Белгилүү кардар");
+  assert.equal(fromCustomer.phone, "+996700000111");
+  assert.throws(() => createLeadSchema.parse({ wanted: "x" }), /атын/);
+  assert.throws(() => createLeadSchema.parse({ name: "x" }), /күтүп/);
+
+  assert.equal((await crm.alerts(shop.businessId)).leadsReady, 0);
+  await prisma.product.update({ where: { id: iphone.id }, data: { quantity: 2 } });
+  const open = await crm.listLeads(shop.businessId, "OPEN");
+  assert.equal(open[0].id, walkIn.id, "ready ones first");
+  assert.equal(open[0].ready, true);
+  assert.equal((await crm.alerts(shop.businessId)).leadsReady, 1);
+
+  await crm.updateLead(shop.businessId, walkIn.id, { contacted: true });
+  assert.equal((await crm.alerts(shop.businessId)).leadsReady, 0);
+  const won = await crm.updateLead(shop.businessId, walkIn.id, { status: "WON" });
+  assert.ok(won.closedAt);
+  assert.deepEqual((await crm.listLeads(shop.businessId, "OPEN")).map((l) => l.id), [fromCustomer.id]);
+  assert.deepEqual((await crm.listLeads(shop.businessId, "CLOSED")).map((l) => l.id), [walkIn.id]);
+  const reopened = await crm.updateLead(shop.businessId, walkIn.id, { status: "OPEN" });
+  assert.equal(reopened.contactedAt, null);
+
+  const other = await newShop({ plan: "MAX" });
+  await assert.rejects(crm.updateLead(other.businessId, walkIn.id, { status: "LOST" }), /табылган жок/);
+  await assert.rejects(crm.createLead(other.businessId, other.ownerId, createLeadSchema.parse({ customerId: known.id, wanted: "x" })), /табылган жок/);
+});
+
+test("crm alerts and the till card: birthdays today/tomorrow, follow-ups, notes, debt, leads", async () => {
+  const shop = await newShop({ plan: "MAX" });
+  const p = await newProduct(shop, { quantity: 20, salePrice: 1000 });
+  const iso = (d: Date) => `1985-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const today = await newCustomer(shop, { name: "Бүгүн туулган" });
+  const tomorrow = await newCustomer(shop, { name: "Эртең туулган" });
+  const later = await newCustomer(shop, { name: "Кийин туулган" });
+  await crm.updateProfile(shop.businessId, today.id, crmProfileSchema.parse({ tags: ["VIP"], birthday: iso(new Date()) }));
+  await crm.updateProfile(shop.businessId, tomorrow.id, crmProfileSchema.parse({ tags: [], birthday: iso(new Date(Date.now() + DAY)) }));
+  await crm.updateProfile(shop.businessId, later.id, crmProfileSchema.parse({ tags: [], birthday: iso(new Date(Date.now() + 5 * DAY)) }));
+  await crm.addActivity(shop.businessId, shop.ownerId, today.id, activitySchema.parse({ kind: "FOLLOW_UP", text: "Чалуу", dueAt: new Date() }));
+
+  const a = await crm.alerts(shop.businessId);
+  assert.deepEqual(a.birthdays.map((b) => [b.name, b.inDays]), [["Бүгүн туулган", 0], ["Эртең туулган", 1]]);
+  assert.equal(a.followUpsDue, 1);
+
+  await sell(shop, [{ productId: p.id, quantity: 3 }], { customerId: today.id });
+  await sell(shop, [{ productId: p.id, quantity: 2 }], { customerId: today.id, paymentMethod: "DEBT" });
+  await crm.addActivity(shop.businessId, shop.ownerId, today.id, activitySchema.parse({ kind: "NOTE", text: "Кара түстү жактырат" }));
+  await crm.createLead(shop.businessId, shop.ownerId, createLeadSchema.parse({ customerId: today.id, wanted: "AirPods" }));
+
+  const card = await crm.brief(shop.businessId, today.id);
+  assert.deepEqual(card.tags, ["VIP"]);
+  assert.equal(card.purchaseCount, 2);
+  assert.equal(card.totalSpent, 5000);
+  assert.equal(card.debt, 2000);
+  assert.equal(card.daysSinceLastPurchase, 0);
+  assert.equal(card.daysToBirthday, 0);
+  assert.equal(card.lastNote?.text, "Кара түстү жактырат");
+  assert.equal(card.followUp?.text, "Чалуу");
+  assert.deepEqual(card.leads.map((l) => l.wanted), ["AirPods"]);
+  await assert.rejects(crm.brief((await newShop()).businessId, today.id), /табылган жок/);
+});
+
+test("crm settings: the shop's own rules, tags, fields and what sellers may do", async () => {
+  const shop = await newShop({ plan: "MAX" });
+  const cashier = await newEmployee(shop, "CASHIER");
+  const p = await newProduct(shop, { quantity: 50, salePrice: 1000 });
+  const c = await newCustomer(shop, { name: "Жөндөө кардары" });
+
+  // Defaults until the owner saves anything; junk in the column reads as defaults.
+  assert.equal((await crm.getSettings(shop.businessId)).lapsedDays, 30);
+  await prisma.business.update({ where: { id: shop.businessId }, data: { crmSettings: { lapsedDays: "oops" } } });
+  assert.equal((await crm.getSettings(shop.businessId)).topLimit, 30);
+
+  const saved = await crm.saveSettings(shop.businessId, {
+    lapsedDays: 14,
+    topLimit: 5,
+    templates: { lapsed: "Салам, {name}! {shop} сизди күтөт." },
+    tags: [{ name: "VIP", color: "amber" }, { name: "Кредит", color: "red" }],
+    onlyPresetTags: true,
+    fields: [
+      { key: "city", label: "Шаар", type: "select", options: ["Бишкек", "Ош"] },
+      { key: "model", label: "Телефон модели", type: "text" },
+      { key: "kids", label: "Балдары", type: "number" },
+    ],
+    sellers: { message: true, leads: false, tags: true, notes: false },
+    alerts: { birthdays: false },
+  });
+  assert.equal(saved.birthdayDays, 7, "untouched values keep their defaults");
+  assert.throws(() => crmSettingsSchema.parse({ tags: [{ name: "a" }, { name: "A" }] }), /эки жолу/);
+  assert.throws(() => crmSettingsSchema.parse({ fields: [{ key: "x", label: "X", type: "select" }] }), /варианттарын/);
+
+  // The lapsed rule follows the setting (bought 20 days ago → lapsed at 14 days).
+  const sale = await sell(shop, [{ productId: p.id, quantity: 1 }], { customerId: c.id });
+  await prisma.sale.update({ where: { id: sale.id }, data: { createdAt: new Date(Date.now() - 20 * DAY) } });
+  assert.deepEqual((await segment(shop.businessId, { segment: "lapsed" })).map((r) => r.id), [c.id]);
+  assert.equal((await crm.overview(shop.businessId)).days, 14);
+
+  // Preset tags only, spelled as in the list; custom fields checked by type.
+  const prof = await crm.updateProfile(shop.businessId, c.id, crmProfileSchema.parse({ tags: ["vip"], customFields: { city: "Ош", model: " iPhone 13 ", kids: "2", junk: "x" } }), "CASHIER");
+  assert.deepEqual(prof.tags, ["VIP"]);
+  assert.deepEqual(prof.customFields, { city: "Ош", model: "iPhone 13", kids: 2 });
+  await assert.rejects(crm.updateProfile(shop.businessId, c.id, crmProfileSchema.parse({ tags: ["Жаңы тег"] })), /тизмеде жок/);
+  await assert.rejects(crm.updateProfile(shop.businessId, c.id, crmProfileSchema.parse({ tags: [], customFields: { city: "Москва" } })), /тизмедеги/);
+  await assert.rejects(crm.updateProfile(shop.businessId, c.id, crmProfileSchema.parse({ tags: [], customFields: { kids: "көп" } })), /сан/);
+  assert.equal((await segment(shop.businessId, { segment: "all" })).find((r) => r.id === c.id)?.customFields.city, "Ош");
+
+  // Seller rights: notes and leads are off for the cashier, messages are on; the owner may always.
+  await assert.rejects(crm.addActivity(shop.businessId, cashier, c.id, activitySchema.parse({ kind: "NOTE", text: "x" }), "CASHIER"), /уруксат/);
+  await crm.addActivity(shop.businessId, cashier, c.id, activitySchema.parse({ kind: "MESSAGE", text: "Салам" }), "CASHIER");
+  await assert.rejects(crm.createLead(shop.businessId, cashier, createLeadSchema.parse({ customerId: c.id, wanted: "x" }), "CASHIER"), /уруксат/);
+  await crm.createLead(shop.businessId, shop.ownerId, createLeadSchema.parse({ customerId: c.id, wanted: "x" }), "OWNER");
+  await crm.addActivity(shop.businessId, shop.ownerId, c.id, activitySchema.parse({ kind: "NOTE", text: "ээси жазды" }), "ADMIN");
+
+  // Birthday reminders switched off.
+  const iso = (d: Date) => `1990-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await crm.updateProfile(shop.businessId, c.id, crmProfileSchema.parse({ tags: [], birthday: iso(new Date()) }));
+  assert.deepEqual((await crm.alerts(shop.businessId)).birthdays, []);
 });

@@ -9,6 +9,7 @@ import { normalizeLang, type Lang } from "../i18n/messages";
 import { monthForecast, profitAndLoss } from "./analytics.service";
 import { debtSummary } from "./debt.service";
 import { getLowStock } from "./dashboard.service";
+import { alerts as crmAlerts } from "./crm.service";
 import * as assistant from "./assistant.service";
 
 /**
@@ -41,6 +42,9 @@ const TEXT = {
     lowStock: (names: string) => `📦 Бүтүп баратат: ${names}`,
     cashShort: (who: string, sum: string) => `🔴 ${who} сменаны жапты: кассада ${sum} жетишпейт.`,
     wholesaleNew: (buyer: string, sum: string) => `🤝 Жаңы оптом заказ: ${buyer}, ${sum}. Ainabi → Оптом тармак.`,
+    crmFollowUps: (n: number) => `📞 Эртең кайрылуу керек: ${n} кардар (Ainabi → CRM)`,
+    crmBirthdays: (names: string) => `🎂 Туулган күн (бүгүн/эртең): ${names}`,
+    crmLeads: (n: number) => `📦 Күткөн товары келди: ${n} кардарга кабар бериңиз (Ainabi → CRM → Лиддер)`,
   },
   ru: {
     linked: (shop: string) => `✅ Подключено: «${shop}».\nКаждый вечер сюда будет приходить отчёт и срочные уведомления.\nОтключить: /stop`,
@@ -59,6 +63,9 @@ const TEXT = {
     lowStock: (names: string) => `📦 Заканчивается: ${names}`,
     cashShort: (who: string, sum: string) => `🔴 ${who} закрыл(а) смену: недостача в кассе ${sum}.`,
     wholesaleNew: (buyer: string, sum: string) => `🤝 Новый оптовый заказ: ${buyer}, ${sum}. Ainabi → Оптовая сеть.`,
+    crmFollowUps: (n: number) => `📞 Завтра связаться: ${n} клиент(ов) (Ainabi → CRM)`,
+    crmBirthdays: (names: string) => `🎂 День рождения (сегодня/завтра): ${names}`,
+    crmLeads: (n: number) => `📦 Пришёл товар, который ждали: сообщите ${n} клиент(ам) (Ainabi → CRM → Лиды)`,
   },
 };
 
@@ -175,15 +182,19 @@ export async function sendDailyReports() {
     distinct: ["businessId"],
   });
   const businesses = linkedRows.filter((row) => businessHas(row.business, "telegram"));
+  const withCrm = new Set(linkedRows.filter((row) => businessHas(row.business, "crm")).map((row) => row.businessId));
   const now = new Date();
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   for (const { businessId } of businesses) {
     try {
-      const [pnl, forecast, debts, low] = await Promise.all([
+      // The evening report looks at tomorrow's CRM to-dos (follow-ups due by then).
+      const tomorrow = new Date(now.getTime() + 86_400_000);
+      const [pnl, forecast, debts, low, crm] = await Promise.all([
         profitAndLoss(businessId, startOfDay, now),
         monthForecast(businessId),
         debtSummary(businessId),
         getLowStock(businessId, 5),
+        withCrm.has(businessId) ? crmAlerts(businessId, tomorrow) : null,
       ]);
       const s = pnl.statement;
       await notifyBusiness(businessId, "reports.view", (t) =>
@@ -196,6 +207,9 @@ export async function sendDailyReports() {
           debts.overdueCount > 0 ? t.overdue(debts.overdueCount, som(debts.overdueAmount)) : null,
           debts.remindToday > 0 ? t.remind(debts.remindToday) : null,
           low.length > 0 ? t.lowStock(low.map((p) => p.name).join(", ")) : null,
+          crm && crm.followUpsDue > 0 ? t.crmFollowUps(crm.followUpsDue) : null,
+          crm && crm.birthdays.length > 0 ? t.crmBirthdays(crm.birthdays.map((b) => b.name).join(", ")) : null,
+          crm && crm.leadsReady > 0 ? t.crmLeads(crm.leadsReady) : null,
         ]
           .filter(Boolean)
           .join("\n"),

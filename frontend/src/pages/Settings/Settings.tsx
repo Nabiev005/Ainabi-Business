@@ -15,12 +15,14 @@ import { CurrencyCard } from "./CurrencyCard";
 import { CatalogCard } from "./CatalogCard";
 import { WholesaleCard } from "./WholesaleCard";
 import { TelegramCard } from "./TelegramCard";
+import { CrmSettingsCard } from "./CrmSettingsCard";
 import { PlanLockNote, useFeature } from "../../components/RequireFeature";
 
 export default function Settings() {
   const { t } = useTranslation();
   const { session, updateSessionBusiness } = useAuth();
   const hasLoyalty = useFeature("loyalty");
+  const hasCrm = useFeature("crm");
   const { showToast } = useToast();
   const [business, setBusiness] = useState<Business | null>(null);
   const [form, setForm] = useState({
@@ -193,6 +195,7 @@ export default function Settings() {
       )}
 
       {(sessionCan(session, "reports.view") || sessionCan(session, "wholesale.sell")) && <TelegramCard />}
+      {hasCrm && sessionCan(session, "crm.settings") && <CrmSettingsCard />}
 
       {sessionCan(session, "settings.business") && <CatalogCard />}
 

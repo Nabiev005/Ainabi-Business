@@ -51,6 +51,7 @@ import { buildPaymentQrText, generateQrDataUrl } from "../../utils/qr";
 import { attributeChips } from "../../utils/attributes";
 import { hasWarranty, printSaleReceipt, printWarrantyCard } from "../../utils/documents";
 import type { Category, Customer, PaymentMethod, Product, SaleDetail } from "../../types";
+import { CustomerBriefCard } from "./CustomerBriefCard";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
 
@@ -242,6 +243,7 @@ export default function Pos() {
   const { t } = useTranslation();
   const { session } = useAuth();
   const hasLoyalty = useFeature("loyalty");
+  const hasCrm = useFeature("crm");
   const { showToast } = useToast();
   const labels = useLabels();
   const business = session?.business;
@@ -878,6 +880,7 @@ export default function Pos() {
               </div>
             )}
           </div>
+          {hasCrm && customerId && <CustomerBriefCard customerId={customerId} />}
           <div className="pos-summary-row">
             <span>{t("pos.summary.subtotal")}</span>
             <span className="mono-num">{formatMoney(subtotal)}</span>
