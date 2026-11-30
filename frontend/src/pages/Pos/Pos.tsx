@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Banknote,
   BookmarkCheck,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   CreditCard,
@@ -20,6 +21,7 @@ import {
   Search,
   ShoppingCart,
   Trash2,
+  UserPlus,
   Wallet,
   X,
 } from "lucide-react";
@@ -49,6 +51,7 @@ import { buildPaymentQrText, generateQrDataUrl } from "../../utils/qr";
 import { attributeChips } from "../../utils/attributes";
 import { hasWarranty, printSaleReceipt, printWarrantyCard } from "../../utils/documents";
 import type { Category, Customer, PaymentMethod, Product, SaleDetail } from "../../types";
+import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
 
 interface CartLine {
@@ -258,7 +261,14 @@ export default function Pos() {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState(0);
+  // Added on top: assembly, setup, a service (the opposite of a discount).
+  const [surcharge, setSurcharge] = useState(0);
+  const [surchargeNote, setSurchargeNote] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
+  // Installment (рассрочка) is a DEBT sale with a monthly plan.
+  const [installmentOn, setInstallmentOn] = useState(false);
+  const [installment, setInstallment] = useState<InstallmentForm>(loadInstallmentDefaults);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [customerId, setCustomerId] = useState("");
   const [priceLevel, setPriceLevel] = useState<PriceLevel>("RETAIL");
   const [cashGiven, setCashGiven] = useState("");
@@ -531,14 +541,19 @@ export default function Pos() {
   const maxDiscount = discountLimitPercent === null ? subtotal : Math.floor((subtotal * discountLimitPercent) / 100);
   // The cart can shrink after a discount was typed — never send more than allowed.
   const appliedDiscount = Math.min(discount, maxDiscount);
-  const payable = Math.max(0, subtotal - appliedDiscount);
+  const afterDiscount = Math.max(0, subtotal - appliedDiscount);
+  const payable = afterDiscount + surcharge;
+  // "+4.4%" next to the surcharge: how much it raised the price.
+  const surchargePercent = afterDiscount > 0 && surcharge > 0 ? Math.round((surcharge / afterDiscount) * 1000) / 10 : 0;
   // Loyalty points: never more than the customer has or the owner allows per receipt.
   const bonusOn = hasLoyalty && !!business?.bonusEnabled && !!selectedCustomer;
   const bonusMax = bonusOn
     ? Math.max(0, Math.min(selectedCustomer?.bonusBalance ?? 0, Math.floor((payable * Number(business?.bonusMaxSpendPercent ?? 0)) / 100)))
     : 0;
   const appliedBonus = Math.min(bonusUse, bonusMax);
-  const total = Math.max(0, payable - appliedBonus);
+  const baseTotal = Math.max(0, payable - appliedBonus);
+  const plan = installmentOn ? installmentMath(baseTotal, installment) : null;
+  const total = plan ? plan.total : baseTotal;
   const change = paymentMethod === "CASH" && cashGiven !== "" ? Number(cashGiven) - total : null;
   const needsPrescription = !!business?.checkPrescription && cart.some((l) => l.product.prescriptionRequired);
   // Sellers get the wholesale price only for customers marked as wholesale.
@@ -549,6 +564,10 @@ export default function Pos() {
     if (cart.length === 0) return;
     if (paymentMethod === "DEBT" && !customerId) {
       showToast({ variant: "error", title: t("pos.summary.selectCustomerTitle"), message: t("pos.summary.selectCustomerMessage") });
+      return;
+    }
+    if (installmentOn && installment.downPayment >= baseTotal) {
+      showToast({ variant: "error", title: t("pos.installment.downTooBig") });
       return;
     }
     const seen = new Set<string>();
@@ -583,7 +602,10 @@ export default function Pos() {
           ...(line.product.requiresSerial ? { serialNumbers: line.serials.slice(0, line.quantity).map((s) => s.trim()) } : {}),
         })),
         discount: appliedDiscount,
+        surcharge,
+        surchargeNote: surcharge > 0 ? surchargeNote.trim() || null : null,
         paymentMethod,
+        installment: installmentOn ? installment : null,
         customerId: customerId || undefined,
         locationId: locationId || undefined,
         priceLevel,
@@ -594,6 +616,11 @@ export default function Pos() {
       setLastSale(sale);
       setCart([]);
       setDiscount(0);
+      setSurcharge(0);
+      setSurchargeNote("");
+      if (installmentOn) saveInstallmentDefaults(installment);
+      setInstallmentOn(false);
+      setInstallment(loadInstallmentDefaults());
       setBonusUse(0);
       if (reservation) detachReservation();
       if (sale.customer) customerService.listCustomers().then(setCustomers).catch(() => undefined);
@@ -836,6 +863,11 @@ export default function Pos() {
                 </option>
               ))}
             </select>
+            {sessionCan(session, "customers.manage") && (
+              <button className="btn btn-secondary btn-icon" onClick={() => setNewCustomerOpen(true)} title={t("pos.newCustomer.title")} aria-label={t("pos.newCustomer.title")}>
+                <UserPlus size={17} />
+              </button>
+            )}
             {hasWholesale && (
               <div className="pos-price-level">
                 {(["RETAIL", "WHOLESALE"] as const).map((level) => (
@@ -873,6 +905,37 @@ export default function Pos() {
               {t("pos.discountLimitHint", { percent: discountLimitPercent, amount: formatMoney(maxDiscount) })}
             </div>
           )}
+          <div className="pos-summary-row" style={{ alignItems: "center" }}>
+            <span>
+              {t("pos.surcharge.label")}
+              {surchargePercent > 0 && <b className="pos-surcharge-pct"> +{surchargePercent}%</b>}
+            </span>
+            <input
+              type="number"
+              min={0}
+              className="input"
+              style={{ width: 120, height: 32, textAlign: "right" }}
+              value={surcharge || ""}
+              placeholder="0"
+              onChange={(e) => setSurcharge(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+            />
+          </div>
+          {surcharge > 0 && (
+            <input
+              className="input"
+              style={{ height: 32 }}
+              maxLength={200}
+              value={surchargeNote}
+              placeholder={t("pos.surcharge.notePlaceholder")}
+              onChange={(e) => setSurchargeNote(e.target.value)}
+            />
+          )}
+          {plan && plan.markup > 0 && (
+            <div className="pos-summary-row">
+              <span>{t("pos.installment.markup", { rate: installment.ratePercent })}</span>
+              <span className="mono-num">+{formatMoney(plan.markup)}</span>
+            </div>
+          )}
           {bonusOn && (
             <div className="pos-summary-row" style={{ alignItems: "center" }}>
               <span>{t("pos.bonus.label", { balance: formatMoney(selectedCustomer?.bonusBalance ?? 0) })}</span>
@@ -902,13 +965,32 @@ export default function Pos() {
             {PAYMENT_ORDER.map((value) => {
               const Icon = PAYMENT_ICONS[value];
               return (
-                <button key={value} className={`pos-payment-btn ${paymentMethod === value ? "active" : ""}`} onClick={() => setPaymentMethod(value)}>
+                <button
+                  key={value}
+                  className={`pos-payment-btn ${paymentMethod === value && !installmentOn ? "active" : ""}`}
+                  onClick={() => {
+                    setPaymentMethod(value);
+                    setInstallmentOn(false);
+                  }}
+                >
                   <Icon size={18} />
                   {labels.paymentMethod[value]}
                 </button>
               );
             })}
+            <button
+              className={`pos-payment-btn ${installmentOn ? "active" : ""}`}
+              onClick={() => {
+                setPaymentMethod("DEBT");
+                setInstallmentOn(true);
+              }}
+            >
+              <CalendarClock size={18} />
+              {t("pos.installment.button")}
+            </button>
           </div>
+
+          {installmentOn && cart.length > 0 && <InstallmentPanel base={baseTotal} value={installment} onChange={setInstallment} />}
 
           {paymentMethod === "CASH" && cart.length > 0 && (
             <div className="pos-summary-row" style={{ alignItems: "center" }}>
@@ -1026,6 +1108,15 @@ export default function Pos() {
             <div className="mono-num" style={{ fontSize: "var(--font-size-3xl)", fontWeight: 800 }}>
               {formatMoney(lastSale.total)}
             </div>
+            {lastSale.installment && (
+              <div className="text-muted">
+                {t("pos.installment.done", {
+                  months: lastSale.installment.months,
+                  monthly: formatMoney(lastSale.installment.monthly),
+                  down: formatMoney(lastSale.installment.downPayment),
+                })}
+              </div>
+            )}
             {lastSale.bonusEarned > 0 && (
               <div className="text-success" style={{ fontWeight: 600 }}>
                 {t("pos.bonus.earned", { amount: formatMoney(lastSale.bonusEarned) })}
@@ -1052,7 +1143,71 @@ export default function Pos() {
           </div>
         )}
       </Modal>
+      <NewCustomerModal
+        open={newCustomerOpen}
+        onClose={() => setNewCustomerOpen(false)}
+        onCreated={(c) => {
+          setCustomers((prev) => [c, ...prev]);
+          setCustomerId(c.id);
+          setNewCustomerOpen(false);
+        }}
+      />
       <CameraScanner open={cameraOpen} continuous onClose={() => setCameraOpen(false)} onDetected={(code) => void scanCode(code)} />
     </div>
+  );
+}
+
+/** Add a customer without leaving the till (needed for credit and installment sales). */
+function NewCustomerModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (c: Customer) => void }) {
+  const { t } = useTranslation();
+  const { showToast } = useToast();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setName("");
+      setPhone("");
+    }
+  }, [open]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      const created = await customerService.createCustomer({ name: name.trim(), phone: phone.trim() || null, notes: null, isWholesale: false });
+      showToast({ variant: "success", title: t("pos.newCustomer.created", { name: created.name }) });
+      onCreated(created);
+    } catch (error) {
+      showToast({ variant: "error", title: t("common.saveFailed"), message: extractErrorMessage(error) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <form className="stack gap-4" onSubmit={save}>
+        <h2 className="card-title">{t("pos.newCustomer.title")}</h2>
+        <label className="field">
+          <span className="field-label">{t("pos.newCustomer.name")}</span>
+          <input className="input" autoFocus maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field-label">{t("pos.newCustomer.phone")}</span>
+          <input className="input" type="tel" maxLength={40} value={phone} placeholder="+996" onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <div className="row gap-3" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            {t("common.cancel")}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={saving || !name.trim()}>
+            {t("pos.newCustomer.save")}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

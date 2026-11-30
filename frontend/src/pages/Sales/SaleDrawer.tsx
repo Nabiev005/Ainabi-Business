@@ -130,16 +130,43 @@ export function SaleDrawer({ sale, onClose, onReturn }: SaleDrawerProps) {
               <span className="mono-num">−{formatMoney(sale.discount)}</span>
             </div>
           )}
+          {sale.surcharge > 0 && (
+            <div className="row">
+              <span className="spacer">
+                {t("pos.surcharge.label")}
+                {sale.surchargeNote ? <span className="text-muted"> ({sale.surchargeNote})</span> : null}
+              </span>
+              <span className="mono-num">+{formatMoney(sale.surcharge)}</span>
+            </div>
+          )}
           {sale.bonusUsed > 0 && (
             <div className="row">
               <span className="spacer">{t("waMessages.bonusUsed")}</span>
               <span className="mono-num">−{formatMoney(sale.bonusUsed)}</span>
             </div>
           )}
+          {sale.installment && sale.installment.markup > 0 && (
+            <div className="row">
+              <span className="spacer">{t("pos.installment.markup", { rate: sale.installment.ratePercent })}</span>
+              <span className="mono-num">+{formatMoney(sale.installment.markup)}</span>
+            </div>
+          )}
           <div className="row" style={{ fontWeight: 700 }}>
             <span className="spacer">{t("print.total")}</span>
             <span className="mono-num">{formatMoney(sale.total)}</span>
           </div>
+          {sale.installment && (
+            <div className="row text-muted" style={{ fontSize: "var(--font-size-sm)" }}>
+              <span className="spacer">{t("pos.installment.button")}</span>
+              <span>
+                {t("pos.installment.done", {
+                  months: sale.installment.months,
+                  monthly: formatMoney(sale.installment.monthly),
+                  down: formatMoney(sale.installment.downPayment),
+                })}
+              </span>
+            </div>
+          )}
         </div>
 
         {sale.returns.length > 0 && (

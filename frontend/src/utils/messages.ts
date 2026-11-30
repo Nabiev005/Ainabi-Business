@@ -29,8 +29,21 @@ export function receiptMessage(sale: SaleDetail, business: Pick<Business, "name"
     "",
   ];
   if (sale.discount > 0) out.push(`${t("print.discount")}: −${formatMoney(sale.discount)}`);
+  if (sale.surcharge > 0) out.push(`${t("pos.surcharge.label")}${sale.surchargeNote ? ` (${sale.surchargeNote})` : ""}: +${formatMoney(sale.surcharge)}`);
   if (sale.bonusUsed > 0) out.push(`${t("waMessages.bonusUsed")}: −${formatMoney(sale.bonusUsed)}`);
+  if (sale.installment && sale.installment.markup > 0) out.push(`${t("pos.installment.markup", { rate: sale.installment.ratePercent })}: +${formatMoney(sale.installment.markup)}`);
   out.push(`*${t("print.total")}: ${formatMoney(sale.total)}*`);
+  if (sale.installment) {
+    if (sale.installment.downPayment > 0) out.push(`${t("pos.installment.downPayment")}: ${formatMoney(sale.installment.downPayment)}`);
+    out.push(
+      t("pos.installment.done", {
+        months: sale.installment.months,
+        monthly: formatMoney(sale.installment.monthly),
+        down: formatMoney(sale.installment.downPayment),
+      }),
+    );
+    if (sale.installment.firstDueDate) out.push(t("pos.installment.firstDueOn", { date: formatDate(sale.installment.firstDueDate) }));
+  }
   if (sale.bonusEarned > 0) out.push(t("waMessages.bonusEarned", { amount: formatMoney(sale.bonusEarned) }));
   if (sale.customer?.bonusBalance) out.push(t("waMessages.bonusBalance", { amount: formatMoney(sale.customer.bonusBalance) }));
   out.push("", t("print.thanks"));
