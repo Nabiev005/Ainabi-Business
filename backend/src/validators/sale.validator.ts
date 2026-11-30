@@ -24,10 +24,30 @@ export const createSaleSchema = z
     bonusUsed: z.coerce.number().nonnegative().max(10_000_000).default(0),
     // Selling a reservation: its held goods are released into this sale.
     reservationId: z.string().optional().nullable(),
+    // Added on top of the goods: assembly, setup, a service (the opposite of a discount).
+    surcharge: z.coerce.number().nonnegative().max(100_000_000).default(0),
+    surchargeNote: z.string().trim().max(200).optional().nullable(),
+    // Installment sale (рассрочка): paymentMethod must be DEBT.
+    installment: z
+      .object({
+        months: z.coerce.number().int().min(2, "Кеминде 2 ай").max(36, "Эң көп 36 ай"),
+        // Markup on what's financed, % (not per month).
+        ratePercent: z.coerce.number().min(0).max(100, "Пайыз 100дөн ашпасын").default(0),
+        downPayment: z.coerce.number().nonnegative().default(0),
+        downPaymentMethod: z.enum(["CASH", "CARD", "QR"]).default("CASH"),
+        // First monthly payment; a month from today by default.
+        firstDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата туура эмес").optional().nullable(),
+      })
+      .optional()
+      .nullable(),
   })
   .refine((data) => data.paymentMethod !== "DEBT" || !!data.customerId, {
     message: "Карызга сатуу үчүн кардарды тандаңыз",
     path: ["customerId"],
+  })
+  .refine((data) => !data.installment || data.paymentMethod === "DEBT", {
+    message: "Рассрочка карыз катары гана жазылат",
+    path: ["installment"],
   });
 
 export const saleQuerySchema = z.object({

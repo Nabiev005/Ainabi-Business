@@ -1159,6 +1159,32 @@
       "label": "Бонус (балансы {{balance}})",
       "useMax": "Бардыгын",
       "earned": "+{{amount}} бонус кошулду"
+    },
+    "surcharge": {
+      "label": "Кошумча (наценка)",
+      "notePlaceholder": "Эмне үчүн: комплектация, орнотуу, кызмат…"
+    },
+    "installment": {
+      "button": "Рассрочка",
+      "months": "Мөөнөтү",
+      "monthsOption": "{{count}} ай",
+      "rate": "Үстөк пайызы, %",
+      "downPayment": "Алгачкы төлөм",
+      "downPaymentMethod": "Алгачкы төлөм кантип",
+      "financed": "Рассрочкага калган",
+      "markup": "Рассрочка үстөгү ({{rate}}%)",
+      "monthly": "Айына ({{count}} ай)",
+      "firstDue": "Биринчи айлык төлөм: {{date}}. График Карыздар бөлүмүндө.",
+      "firstDueOn": "Биринчи төлөм: {{date}}",
+      "downTooBig": "Алгачкы төлөм жалпы суммадан аз болушу керек",
+      "done": "Рассрочка {{months}} ай: айына {{monthly}}, алгачкы төлөм {{down}}"
+    },
+    "newCustomer": {
+      "title": "Жаңы кардар",
+      "name": "Аты-жөнү",
+      "phone": "Телефону",
+      "save": "Кошуу",
+      "created": "{{name}} кошулду"
     }
   },
   "stock": {

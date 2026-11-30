@@ -1159,6 +1159,32 @@
       "label": "Бонусы (баланс {{balance}})",
       "useMax": "Все",
       "earned": "+{{amount}} бонусов начислено"
+    },
+    "surcharge": {
+      "label": "Надбавка (наценка)",
+      "notePlaceholder": "За что: комплектация, установка, услуга…"
+    },
+    "installment": {
+      "button": "Рассрочка",
+      "months": "Срок",
+      "monthsOption": "{{count}} мес.",
+      "rate": "Наценка, %",
+      "downPayment": "Первый взнос",
+      "downPaymentMethod": "Первый взнос — чем",
+      "financed": "В рассрочку",
+      "markup": "Наценка за рассрочку ({{rate}}%)",
+      "monthly": "В месяц ({{count}} мес.)",
+      "firstDue": "Первый ежемесячный платёж: {{date}}. График — в разделе «Долги».",
+      "firstDueOn": "Первый платёж: {{date}}",
+      "downTooBig": "Первый взнос должен быть меньше общей суммы",
+      "done": "Рассрочка {{months}} мес.: в месяц {{monthly}}, первый взнос {{down}}"
+    },
+    "newCustomer": {
+      "title": "Новый клиент",
+      "name": "Имя и фамилия",
+      "phone": "Телефон",
+      "save": "Добавить",
+      "created": "{{name}} добавлен"
     }
   },
   "stock": {

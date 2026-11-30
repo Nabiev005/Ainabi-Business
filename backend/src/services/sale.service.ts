@@ -7,6 +7,8 @@ import { CreateReturnInput, CreateSaleInput, SaleQuery } from "../validators/sal
 import { hasPermission, Role } from "../config/permissions";
 import { businessHas } from "../config/plans";
 import { consumeForSale, expireDue } from "./reservation.service";
+import { addMonthsToDay, buildSchedule } from "./installments";
+import { dayKey } from "../utils/dateRange";
 
 function addMonths(date: Date, months: number) {
   const result = new Date(date);
@@ -128,7 +130,9 @@ export async function createSale(
       throw ApiError.badRequest(`Скидка лимиттен ашты: эң көп ${business.maxDiscountPercent}% (${maxDiscount} сом).`);
     }
   }
-  const payable = round2(Math.max(0, subtotal - discount));
+  // A surcharge (assembly, a service...) goes on top; nobody caps it — it only raises the price.
+  const surcharge = round2(input.surcharge);
+  const payable = round2(Math.max(0, subtotal - discount) + surcharge);
 
   // Loyalty points: spend up to the owner's share of the receipt, earn a
   // percent of what is actually paid (not on credit or wholesale prices).
@@ -139,7 +143,32 @@ export async function createSale(
     const maxSpend = Math.floor((payable * business.bonusMaxSpendPercent) / 100);
     if (bonusUsed > maxSpend + 0.005) throw ApiError.badRequest(`Бонус менен эң көп ${maxSpend} сом төлөсө болот.`);
   }
-  const total = round2(payable - bonusUsed);
+  let total = round2(payable - bonusUsed);
+
+  // Installment (рассрочка): what's left after the down payment is financed
+  // and gets the markup; it's paid back monthly through the sale's debt.
+  let installment: { months: number; rate: number; markup: number; downPayment: number; schedule: { dueDate: string; amount: number; position: number }[] } | null = null;
+  if (input.installment) {
+    const { months, ratePercent, firstDueDate } = input.installment;
+    const downPayment = round2(input.installment.downPayment);
+    if (downPayment >= total) throw ApiError.badRequest("Алгачкы төлөм жалпы суммадан аз болушу керек.");
+    const financed = round2(total - downPayment);
+    const markup = Math.round((financed * ratePercent) / 100);
+    total = round2(total + markup);
+    const today = dayKey(new Date());
+    const first = firstDueDate || addMonthsToDay(today, 1);
+    if (first <= today) throw ApiError.badRequest("Биринчи төлөмдүн күнү бүгүндөн кийин болушу керек.");
+    const monthly = buildSchedule(round2(financed + markup), months, first, 1);
+    installment = {
+      months,
+      rate: ratePercent,
+      markup,
+      downPayment,
+      // The down payment is the plan's first line (already paid), so paid
+      // amounts keep covering installments in date order.
+      schedule: [...(downPayment > 0 ? [{ dueDate: today, amount: downPayment }] : []), ...monthly].map((p, position) => ({ ...p, position })),
+    };
+  }
   const earnsBonus = bonusOn && !!customer && input.paymentMethod !== "DEBT" && input.priceLevel === "RETAIL";
   const bonusEarned = earnsBonus ? Math.floor((total * toNumber(business.bonusPercent)) / 100) : 0;
 
@@ -187,6 +216,12 @@ export async function createSale(
           priceLevel: input.priceLevel,
           bonusUsed,
           bonusEarned,
+          surcharge,
+          surchargeNote: surcharge > 0 ? input.surchargeNote || null : null,
+          installmentMonths: installment?.months ?? null,
+          installmentRate: installment?.rate ?? null,
+          installmentMarkup: installment?.markup ?? 0,
+          downPayment: installment?.downPayment ?? 0,
           items: { create: lines.map((l) => l.data) },
         },
         include: { items: { include: { product: true } }, customer: true },
@@ -245,18 +280,32 @@ export async function createSale(
       }
 
       if (input.paymentMethod === "DEBT" && input.customerId) {
-        await tx.debt.create({
+        const paid = installment?.downPayment ?? 0;
+        const debt = await tx.debt.create({
           data: {
             businessId,
             customerId: input.customerId,
             saleId: sale.id,
             totalAmount: total,
-            paidAmount: 0,
-            remainingAmount: total,
-            status: "OPEN",
-            comment: `Сатуу №${number}`,
+            paidAmount: paid,
+            remainingAmount: round2(total - paid),
+            status: paid > 0 ? "PARTIAL" : "OPEN",
+            comment: installment ? `Сатуу №${number}, рассрочка ${installment.months} ай` : `Сатуу №${number}`,
+            installments: installment ? { create: installment.schedule } : undefined,
           },
         });
+        // The down payment is money in the till today (counted in the cash shift).
+        if (installment && paid > 0) {
+          await tx.debtPayment.create({
+            data: {
+              debtId: debt.id,
+              amount: paid,
+              method: input.installment!.downPaymentMethod,
+              comment: "Алгачкы төлөм",
+              shiftId: shift?.id ?? null,
+            },
+          });
+        }
       }
 
       return sale;
@@ -337,6 +386,7 @@ export async function getSale(businessId: string, id: string) {
       employee: { include: { user: true } },
       items: { include: { product: true, returnItems: true } },
       returns: { include: { employee: { include: { user: true } }, items: { include: { product: true } } }, orderBy: { createdAt: "asc" } },
+      debt: { include: { installments: true } },
     },
   });
   if (!sale) throw ApiError.notFound("Сатуу табылган жок.");
@@ -352,6 +402,18 @@ export async function getSale(businessId: string, id: string) {
     returnedTotal: toNumber(sale.returnedTotal),
     bonusUsed: toNumber(sale.bonusUsed),
     bonusEarned: toNumber(sale.bonusEarned),
+    surcharge: toNumber(sale.surcharge),
+    surchargeNote: sale.surchargeNote,
+    installment: sale.installmentMonths
+      ? {
+          months: sale.installmentMonths,
+          ratePercent: toNumber(sale.installmentRate ?? 0),
+          markup: toNumber(sale.installmentMarkup),
+          downPayment: toNumber(sale.downPayment),
+          monthly: sale.debt ? toNumber(sale.debt.installments.find((i) => i.position === (toNumber(sale.downPayment) > 0 ? 1 : 0))?.amount ?? 0) : 0,
+          firstDueDate: sale.debt?.installments.find((i) => i.position === (toNumber(sale.downPayment) > 0 ? 1 : 0))?.dueDate ?? null,
+        }
+      : null,
     paymentMethod: sale.paymentMethod,
     priceLevel: sale.priceLevel,
     status: sale.status,

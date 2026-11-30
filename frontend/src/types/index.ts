@@ -381,6 +381,11 @@ export interface SaleDetail {
   returnedTotal: number;
   bonusUsed: number;
   bonusEarned: number;
+  /** Added on top at the till (assembly, a service...), already in total. */
+  surcharge: number;
+  surchargeNote: string | null;
+  /** Installment sale (рассрочка): markup is already in total. */
+  installment: { months: number; ratePercent: number; markup: number; downPayment: number; monthly: number; firstDueDate: string | null } | null;
   paymentMethod: PaymentMethod;
   priceLevel: "RETAIL" | "WHOLESALE";
   status: string;

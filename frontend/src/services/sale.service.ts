@@ -21,6 +21,11 @@ export interface CreateSalePayload {
   bonusUsed?: number;
   /** Selling a reservation: its held goods are released into this sale. */
   reservationId?: string | null;
+  /** Added on top: assembly, setup, a service. */
+  surcharge?: number;
+  surchargeNote?: string | null;
+  /** Installment sale (рассрочка); paymentMethod must be DEBT. */
+  installment?: { months: number; ratePercent: number; downPayment: number; downPaymentMethod: "CASH" | "CARD" | "QR" } | null;
 }
 
 export interface SaleListQuery {

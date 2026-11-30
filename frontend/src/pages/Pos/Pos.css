@@ -265,8 +265,15 @@
 }
 .pos-payment-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* cash, card, QR, credit, installment */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-2);
+}
+.pos-payment-btn {
+  min-width: 0;
+  text-align: center;
+  line-height: 1.15;
+  font-size: var(--font-size-xs);
 }
 .pos-payment-btn {
   display: flex;
@@ -539,4 +546,60 @@
 }
 .pos-cartbar-total {
   font-size: var(--font-size-lg);
+}
+
+/* Surcharge: how much it raised the price */
+.pos-surcharge-pct {
+  color: var(--color-success-text);
+  font-weight: 700;
+}
+
+/* Installment (рассрочка) */
+.pos-installment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-primary-100, #dbe7ff);
+  background: var(--color-primary-50);
+}
+.pos-installment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+.pos-installment-grid .field {
+  gap: 4px;
+}
+.pos-installment-grid .input,
+.pos-installment-grid .select {
+  height: 34px;
+}
+.pos-installment-sum {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+}
+.pos-installment-sum div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pos-installment-sum dt {
+  color: var(--color-text-secondary);
+}
+.pos-installment-sum dd {
+  margin: 0;
+}
+.pos-installment-monthly {
+  padding-top: 6px;
+  border-top: 1px dashed var(--color-border-strong);
+  font-weight: 700;
+  color: var(--color-primary-700);
+}
+.pos-installment-monthly dt {
+  color: inherit;
 }
