@@ -134,3 +134,32 @@
   color: var(--color-primary-600);
   margin-top: 2px;
 }
+
+/* Back to the home page + language switch above the card */
+.auth-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.auth-back-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 8px;
+  margin-left: -8px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.auth-back-home:hover {
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+}
+.auth-back-home:focus-visible {
+  outline: 2px solid var(--color-primary-500);
+  outline-offset: 2px;
+}

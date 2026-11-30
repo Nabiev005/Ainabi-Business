@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useTranslation } from "react-i18next";
 import { Lock, LogIn, Mail } from "lucide-react";
 import { BrandPanel } from "./BrandPanel";
+import { AuthTopBar } from "./AuthTopBar";
 import { GoogleSignInButton } from "../../components/GoogleSignInButton";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { useAuth } from "../../hooks/useAuth";
@@ -51,9 +52,7 @@ export default function Login() {
       <BrandPanel />
       <div className="auth-form-panel">
         <div className="auth-card">
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <LanguageSwitcher />
-          </div>
+          <AuthTopBar />
           <div className="auth-card-header">
             <h1 className="auth-title">{t("auth.login.title")}</h1>
             <p className="auth-subtitle">{t("auth.login.subtitle")}</p>

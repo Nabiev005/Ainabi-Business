@@ -1,6 +1,8 @@
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BarChart3, PackageCheck, Wallet, Zap } from "lucide-react";
 import { BrandLogo } from "../../components/BrandLogo";
+import { isNativeApp } from "../../utils/native";
 
 export function BrandPanel() {
   const { t } = useTranslation();
@@ -8,7 +10,13 @@ export function BrandPanel() {
   return (
     <div className="auth-brand-panel">
       <div className="auth-brand-mark">
-        <BrandLogo size={44} tone="light" />
+        {isNativeApp() ? (
+          <BrandLogo size={44} tone="light" />
+        ) : (
+          <Link to="/" aria-label={t("auth.backHome")} style={{ display: "inline-flex" }}>
+            <BrandLogo size={44} tone="light" />
+          </Link>
+        )}
       </div>
 
       <div>
