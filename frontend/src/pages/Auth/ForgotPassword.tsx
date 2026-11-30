@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Mail, MailCheck, MessageCircle, MoveLeft, Send, UserCog } from "lucide-react";
 import { BrandPanel } from "./BrandPanel";
+import { AuthTopBar } from "./AuthTopBar";
 import * as authService from "../../services/auth.service";
 import { extractErrorMessage } from "../../services/api";
 import "./Auth.css";
@@ -50,6 +51,7 @@ export default function ForgotPassword() {
       <BrandPanel />
       <div className="auth-form-panel">
         <div className="auth-card">
+          <AuthTopBar />
           <div className="auth-card-header">
             <h1 className="auth-title">{t("auth.forgotPassword.title")}</h1>
             <p className="auth-subtitle">{emailEnabled ? t("auth.forgotPassword.emailSubtitle") : t("auth.forgotPassword.subtitle")}</p>
