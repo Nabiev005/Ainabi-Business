@@ -169,6 +169,15 @@ Git тарыхы боюнча, эскиден жаңыга карай:
     - **Кошумча:** `surcharge` + `surchargeNote` — скидканын тескериси (комплектация, орнотуу, кызмат). Лимит жок, сатуучу да коё алат; `total`'го кирет → пайдага кошулат. Кассада канча % көтөргөнү көрүнөт.
     - **Рассрочка:** `paymentMethod: DEBT` + `installment {months 2–36, ratePercent, downPayment, downPaymentMethod, firstDueDate?}`. Үстөк = (жалпы − алгачкы төлөм) × % (бүт мөөнөткө, айына эмес), бүтүн сом. Карыз түзүлөт: график = алгачкы төлөм (бүгүн, төлөндү) + N айлык (`buildSchedule`); алгачкы төлөм `DebtPayment` болуп сменанын накталайына кирет. Кассада «Рассрочка» баскычы (`pages/Pos/InstallmentPanel.tsx`, акыркы ай/пайыз эсте калат), кассадан жаңы кардар кошуу (`NewCustomerModal`). Чек, WhatsApp чек, Чектер барагы рассрочканы көрсөтөт.
     - Тест: `tests/db/surcharge-installment.test.ts`.
+30. **CRM жакшыртуулары (2026-12-02):** миграция `20261202120000_crm_leads` (кошумча: `customer_leads`).
+    - **Лиддер** (товар күткөн кардарлар): `CustomerLead` (кардар же жаңы адам, каталогдогу товар милдеттүү эмес, `wanted`, бюджет, `OPEN/WON/LOST`, `contactedAt`). Товар складга келсе (`product.quantity > 0`) лид «даяр» деп эсептелет — сакталбайт, ар жолу эсептелет. `/api/crm/leads` (GET/POST/PATCH/DELETE). Фронт: CRM → «Лиддер» өтмөгү (`pages/Crm/Leads.tsx`, `?tab=leads`), кардар барагынан «Лид кошуу».
+    - **Эскертмелер:** `GET /api/crm/alerts` (бүгүнкү кайрылуулар, туулган күн бүгүн/эртең, товары келген лиддер) → коңгуроо (`NotificationCenter`) жана Telegram кечки отчёту (эртеңкилер, `crm` модулу барларга).
+    - **Кассада кардар картасы:** `GET /api/crm/customers/:id/brief` → `pages/Pos/CustomerBriefCard.tsx` (тег, сатып алуулар, карыз, туулган күн, акыркы эскертме, кайрылуу, күткөн товар).
+    - **Үйрөтүү:** CRM барагында «Кантип колдонуу» (5 кадам, жашырса эсте калат), Колдоо/лендинг нускамасына `crm` жана `installment` бөлүмдөрү, «Жаңылыктар» (`RELEASE = 2026-12-02`): рассрочка, кошумча, CRM, лиддер.
+31. **CRM жөндөөлөрү — ар бир дүкөн өзү ылайыктайт (2026-12-03):** миграция `20261203120000_crm_settings` (кошумча: `businesses.crmSettings`, `customers.customFields`, JSON).
+    - `config/crmSettings.ts` (zod, бузулган/жок JSON → демейки): эрежелер (`lapsedDays`, `topLimit`, `newDays`, `birthdayDays`), WhatsApp шаблондору (`{name} {shop} {product} {tag}`), даяр тегдер + түс + «тизмеден гана», кардардын кошумча талаалары (text/number/date/select), сатуучунун укуктары (`message/notes/tags/leads`), эскертмелер (коңгуроо + Telegram).
+    - Жаңы укук `crm.settings` (ээси + менеджер): `GET/PUT /api/crm/settings`. Сатуучуга тыюу кызматтын ичинде текшерилет (`assertAllowed`, 403). Кошумча талаалардын маанилери түрү боюнча текшерилет (`cleanCustomFields`).
+    - Фронт: Жөндөөлөр → `CrmSettingsCard` (бет ачар менен), `hooks/useCrmSettings.ts` (кэш, `may()`, `tagColor`, `useTemplate`, `fillTemplate`). CRM барагы, кардар картасы, лиддер, кассадагы карта ушул жөндөөлөр менен иштейт.
 
 ## Сүйлөшүүлөрдөн чыккан чечимдер жана контекст
 

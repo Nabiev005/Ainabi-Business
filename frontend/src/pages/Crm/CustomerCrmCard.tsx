@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BellRing, CheckCircle2, HeartHandshake, MessageCircle, Phone, Plus, StickyNote, Trash2, X } from "lucide-react";
-import { usePermissions } from "../../hooks/usePermissions";
+import { BellRing, CheckCircle2, HeartHandshake, MessageCircle, PackageSearch, Phone, Plus, StickyNote, Trash2, X } from "lucide-react";
+import { useCrmSettings } from "../../hooks/useCrmSettings";
 import { useToast } from "../../hooks/useToast";
 import * as crmService from "../../services/crm.service";
-import type { ActivityKind, CrmActivity } from "../../services/crm.service";
+import type { ActivityKind, CrmActivity, CrmField } from "../../services/crm.service";
 import { extractErrorMessage } from "../../services/api";
 import { formatDate, formatDateTime } from "../../utils/format";
+import { AddLeadModal } from "./Leads";
 import "./Crm.css";
 
 const KINDS: { kind: ActivityKind; icon: typeof StickyNote }[] = [
@@ -26,17 +27,22 @@ const inDays = (n: number) => {
 /** On the customer's page (Max): tags, birthday and the timeline of notes, calls, messages and follow-ups. */
 export function CustomerCrmCard({ customerId }: { customerId: string }) {
   const { t } = useTranslation();
-  const { can } = usePermissions();
+  const { settings, may, tagColor } = useCrmSettings();
   const { showToast } = useToast();
-  const canEdit = can("customers.manage");
+  // What this person may change is set by the owner in Settings → CRM.
+  const canEdit = may("tags");
+  const canNotes = may("notes");
+  const canLead = may("leads");
   const [tags, setTags] = useState<string[]>([]);
   const [birthday, setBirthday] = useState("");
+  const [fields, setFields] = useState<Record<string, string | number>>({});
   const [tagInput, setTagInput] = useState("");
   const [items, setItems] = useState<CrmActivity[] | null>(null);
   const [kind, setKind] = useState<ActivityKind>("NOTE");
   const [text, setText] = useState("");
   const [dueAt, setDueAt] = useState(inDays(3));
   const [saving, setSaving] = useState(false);
+  const [leadOpen, setLeadOpen] = useState(false);
 
   const fail = useCallback(
     (error: unknown) => showToast({ variant: "error", title: t("common.saveFailed"), message: extractErrorMessage(error) }),
@@ -49,6 +55,7 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
       .then((data) => {
         setTags(data.tags);
         setBirthday(data.birthday ?? "");
+        setFields(data.customFields ?? {});
         setItems(data.items);
       })
       .catch(fail);
@@ -58,15 +65,27 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
     load();
   }, [load]);
 
-  async function saveProfile(nextTags: string[], nextBirthday: string) {
+  async function saveProfile(nextTags: string[], nextBirthday: string, nextFields: Record<string, string | number | null> = fields) {
     try {
-      const saved = await crmService.saveProfile(customerId, { tags: nextTags, birthday: nextBirthday || null });
+      const saved = await crmService.saveProfile(customerId, { tags: nextTags, birthday: nextBirthday || null, customFields: nextFields });
       setTags(saved.tags);
       setBirthday(saved.birthday ?? "");
+      setFields(saved.customFields ?? {});
     } catch (error) {
       fail(error);
+      load();
     }
   }
+
+  function saveField(field: CrmField, value: string) {
+    const next = { ...fields, [field.key]: value };
+    if (value === "") delete next[field.key];
+    void saveProfile(tags, birthday, next);
+  }
+
+  // Preset tags not on the customer yet (Settings → CRM).
+  const presetLeft = (settings?.tags ?? []).filter((p) => !tags.some((x) => x.toLowerCase() === p.name.toLowerCase()));
+  const onlyPreset = !!settings?.onlyPresetTags && (settings?.tags.length ?? 0) > 0;
 
   function addTag() {
     const tag = tagInput.trim();
@@ -118,14 +137,28 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
         <h2 className="card-title row gap-2">
           <HeartHandshake size={17} /> {t("crm.card.title")}
         </h2>
+        {canLead && (
+          <button className="btn btn-secondary btn-sm" onClick={() => setLeadOpen(true)}>
+            <PackageSearch size={15} /> {t("crm.leads.add")}
+          </button>
+        )}
       </div>
+      <AddLeadModal
+        open={leadOpen}
+        customerId={customerId}
+        onClose={() => setLeadOpen(false)}
+        onCreated={() => {
+          setLeadOpen(false);
+          showToast({ variant: "info", title: t("crm.leads.seeInCrm") });
+        }}
+      />
       <div className="card-pad crm-card-grid">
         <div className="stack gap-4">
           <div className="field">
             <label className="field-label">{t("crm.card.tags")}</label>
             <div className="crm-tag-editor">
               {tags.map((tag) => (
-                <span key={tag} className="crm-tag crm-tag-static">
+                <span key={tag} className={`crm-tag crm-tag-static tag-${tagColor(tag)}`}>
                   {tag}
                   {canEdit && (
                     <button type="button" onClick={() => saveProfile(tags.filter((x) => x !== tag), birthday)} aria-label={t("crm.card.removeTag", { tag })}>
@@ -136,10 +169,20 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
               ))}
               {tags.length === 0 && <span className="text-muted" style={{ fontSize: "var(--font-size-sm)" }}>{t("crm.card.noTags")}</span>}
             </div>
-            {canEdit && tags.length < 10 && (
+            {canEdit && tags.length < 10 && onlyPreset && presetLeft.length > 0 && (
+              <div className="crm-tag-editor" style={{ marginTop: 8 }}>
+                {presetLeft.map((p) => (
+                  <button key={p.name} type="button" className={`crm-tag crm-tag-static tag-${p.color}`} style={{ cursor: "pointer", opacity: 0.75 }} onClick={() => saveProfile([...tags, p.name], birthday)}>
+                    + {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {canEdit && tags.length < 10 && !onlyPreset && (
               <div className="row gap-2" style={{ marginTop: 8 }}>
                 <input
                   className="input"
+                  list={`crm-tags-${customerId}`}
                   value={tagInput}
                   maxLength={30}
                   placeholder={t("crm.card.tagPlaceholder")}
@@ -154,6 +197,11 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
                 <button className="btn btn-secondary" onClick={addTag} disabled={!tagInput.trim()}>
                   <Plus size={16} />
                 </button>
+                <datalist id={`crm-tags-${customerId}`}>
+                  {presetLeft.map((p) => (
+                    <option key={p.name} value={p.name} />
+                  ))}
+                </datalist>
               </div>
             )}
           </div>
@@ -172,10 +220,13 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
             />
             <span className="field-hint">{t("crm.card.birthdayHint")}</span>
           </div>
+          {settings?.fields.map((field) => (
+            <CustomFieldInput key={field.key} field={field} value={fields[field.key]} disabled={!canEdit} onSave={(v) => saveField(field, v)} />
+          ))}
         </div>
 
         <div className="stack gap-4">
-          {canEdit && (
+          {canNotes && (
             <div className="stack gap-3">
               <div className="crm-kind-tabs">
                 {KINDS.map(({ kind: k, icon: Icon }) => (
@@ -224,7 +275,7 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
                         {a.kind === "FOLLOW_UP" && a.dueAt && !a.doneAt ? `. ${t("crm.card.due", { date: formatDate(a.dueAt) })}` : ""}
                       </small>
                     </div>
-                    {canEdit && (
+                    {canNotes && (
                       <div className="table-actions">
                         {a.kind === "FOLLOW_UP" && (
                           <button className="btn btn-ghost btn-sm" onClick={() => toggleDone(a)}>
@@ -244,5 +295,44 @@ export function CustomerCrmCard({ customerId }: { customerId: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** One of the shop's own customer fields; saved when it changes (text / number on leaving the box). */
+function CustomFieldInput({ field, value, disabled, onSave }: { field: CrmField; value: string | number | undefined; disabled: boolean; onSave: (v: string) => void }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
+  useEffect(() => setDraft(value === undefined ? "" : String(value)), [value]);
+  const commit = () => {
+    if (draft.trim() !== (value === undefined ? "" : String(value))) onSave(draft.trim());
+  };
+
+  return (
+    <label className="field">
+      <span className="field-label">{field.label}</span>
+      {field.type === "select" ? (
+        <select className="select" value={draft} disabled={disabled} onChange={(e) => onSave(e.target.value)}>
+          <option value="">{t("crm.card.notSet")}</option>
+          {field.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      ) : field.type === "date" ? (
+        <input type="date" className="input" value={draft} disabled={disabled} onChange={(e) => onSave(e.target.value)} />
+      ) : (
+        <input
+          type={field.type === "number" ? "number" : "text"}
+          className="input"
+          maxLength={200}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+        />
+      )}
+    </label>
   );
 }

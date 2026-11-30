@@ -264,3 +264,142 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 }
+
+/* Customers / Leads switch */
+.crm-mode-tabs {
+  align-self: flex-start;
+}
+.crm-mode-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.crm-mode-badge {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-success-text);
+  color: #fff;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-align: center;
+}
+.crm-lead-ready {
+  background: var(--color-success-bg, #e8f7ef);
+}
+
+/* "How to use CRM" */
+.crm-howto-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: var(--space-4) var(--space-6);
+  border: 0;
+  background: none;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.crm-howto-head svg {
+  color: var(--color-primary-600);
+}
+.crm-howto-head small {
+  margin-left: auto;
+  font-weight: 500;
+}
+.crm-howto-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-5) calc(var(--space-6) + 18px);
+  font-size: var(--font-size-sm);
+}
+.crm-howto-steps li {
+  padding-left: 4px;
+}
+.crm-howto-steps li::marker {
+  color: var(--color-primary-600);
+  font-weight: 700;
+}
+.crm-howto-steps strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.crm-howto-steps span {
+  color: var(--color-text-secondary);
+}
+
+/* Tag colours (CRM settings) */
+.crm-tag-static.tag-blue { background: #e7efff; color: #1d4ed8; }
+.crm-tag-static.tag-green { background: #e3f6ec; color: #0f7a51; }
+.crm-tag-static.tag-amber { background: #fff3d6; color: #9a6400; }
+.crm-tag-static.tag-red { background: #fde8e8; color: #b42318; }
+.crm-tag-static.tag-violet { background: #efe8ff; color: #6d28d9; }
+.crm-tag-static.tag-gray { background: #eef0f4; color: #4b5563; }
+
+/* Settings → CRM */
+.crm-set-title {
+  margin: 0;
+  font-size: var(--font-size-md, 15px);
+  font-weight: 700;
+}
+.crm-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #e7f7ee;
+  font-size: var(--font-size-sm);
+}
+.crm-preview p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.crm-colors {
+  display: flex;
+  gap: 4px;
+}
+.crm-color {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.crm-color.tag-blue { background: #1d4ed8; }
+.crm-color.tag-green { background: #0f9d6b; }
+.crm-color.tag-amber { background: #e5a000; }
+.crm-color.tag-red { background: #dc2626; }
+.crm-color.tag-violet { background: #7c3aed; }
+.crm-color.tag-gray { background: #6b7280; }
+.crm-color.active {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-text-primary);
+}
+.crm-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 150px minmax(0, 1.4fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+@media (max-width: 700px) {
+  .crm-field-row {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .crm-field-row > :nth-child(3) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+.crm-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px var(--space-5);
+  font-size: var(--font-size-sm);
+}
+.crm-checks label {
+  cursor: pointer;
+}

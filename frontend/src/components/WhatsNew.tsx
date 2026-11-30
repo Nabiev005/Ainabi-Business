@@ -4,7 +4,11 @@ import { useTranslation } from "react-i18next";
 import {
   AlarmClock,
   BookmarkCheck,
+  CalendarClock,
   Camera,
+  CirclePlus,
+  HeartHandshake,
+  PackageSearch,
   DollarSign,
   Gift,
   Handshake,
@@ -28,6 +32,14 @@ type FeatureCard = { key: string; icon: LucideIcon; path: string; permission: Pe
 
 /** What shipped in the latest release — shown on the landing page and once on the dashboard. */
 export const NEW_FEATURES: FeatureCard[] = [
+  { key: "installment", icon: CalendarClock, path: "/pos", permission: "pos.sell" },
+  { key: "surcharge", icon: CirclePlus, path: "/pos", permission: "pos.sell" },
+  { key: "crm", icon: HeartHandshake, path: "/crm", permission: "customers.view" },
+  { key: "crmLeads", icon: PackageSearch, path: "/crm?tab=leads", permission: "customers.view" },
+];
+
+/** The release before — still worth showing on the landing page, under all features. */
+export const EARLIER_FEATURES: FeatureCard[] = [
   { key: "camera", icon: Camera, path: "/pos", permission: "pos.sell" },
   { key: "warrantyCard", icon: ShieldCheck, path: "/sales", permission: "sales.view" },
   { key: "bonus", icon: Gift, path: "/settings", permission: "settings.business" },
@@ -35,10 +47,6 @@ export const NEW_FEATURES: FeatureCard[] = [
   { key: "reservations", icon: BookmarkCheck, path: "/reservations", permission: "reservations.manage" },
   { key: "supplierOrder", icon: Truck, path: "/stock", permission: "stock.view" },
   { key: "serials", icon: ScanBarcode, path: "/products", permission: "products.manage" },
-];
-
-/** The release before — still worth showing on the landing page, under all features. */
-export const EARLIER_FEATURES: FeatureCard[] = [
   { key: "debts", icon: AlarmClock, path: "/debts", permission: "debts.view" },
   { key: "usd", icon: DollarSign, path: "/settings", permission: "settings.products" },
   { key: "risk", icon: ShieldAlert, path: "/risk", permission: "analytics.view" },
@@ -49,7 +57,7 @@ export const EARLIER_FEATURES: FeatureCard[] = [
 ];
 
 /** Bump when a new batch of features ships, so the dashboard card shows again. */
-const RELEASE = "2026-11-28";
+const RELEASE = "2026-12-02";
 const STORAGE_KEY = "ainabi.whatsNew.dismissed";
 
 function isDismissed() {

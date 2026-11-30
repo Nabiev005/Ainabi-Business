@@ -29,6 +29,7 @@ export type Permission =
   | "customers.view"
   | "customers.manage"
   | "customers.delete"
+  | "crm.settings"
   | "debts.view"
   | "debts.create"
   | "debts.collect"

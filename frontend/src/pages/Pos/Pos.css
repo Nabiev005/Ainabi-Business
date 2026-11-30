@@ -603,3 +603,50 @@
 .pos-installment-monthly dt {
   color: inherit;
 }
+
+/* CRM card of the selected customer (Max) */
+.pos-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  font-size: var(--font-size-xs);
+}
+.pos-brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pos-brief-tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+  font-weight: 700;
+}
+.pos-brief-link {
+  margin-left: auto;
+  font-weight: 600;
+}
+.pos-brief-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-secondary);
+}
+.pos-brief-line svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.pos-brief-warn {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+.pos-brief-good {
+  color: var(--color-success-text);
+  font-weight: 600;
+}
