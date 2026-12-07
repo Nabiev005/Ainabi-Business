@@ -4,6 +4,10 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
 }
+/* Kit line ("Комплект"): a free accessory, shown under its main line. */
+.sale-line-kit {
+  margin-left: var(--space-5);
+}
 .stat-tile-value .badge {
   margin-left: 6px;
   vertical-align: 2px;

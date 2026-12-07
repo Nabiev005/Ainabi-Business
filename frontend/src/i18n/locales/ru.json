@@ -1114,6 +1114,13 @@
     }
   },
   "pos": {
+    "kit": {
+      "add": "Комплект",
+      "label": "Комплект",
+      "pickTitle": "Выберите товар в комплект",
+      "free": "бесплатно",
+      "done": "Готово"
+    },
     "searchPlaceholder": "Поиск товара",
     "barcodePlaceholder": "Штрих-код",
     "allCategories": "Все",

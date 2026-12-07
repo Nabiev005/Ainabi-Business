@@ -1114,6 +1114,13 @@
     }
   },
   "pos": {
+    "kit": {
+      "add": "Комплект",
+      "label": "Комплект",
+      "pickTitle": "Комплектке товар тандаңыз",
+      "free": "бекер",
+      "done": "Даяр"
+    },
     "searchPlaceholder": "Товар издөө",
     "barcodePlaceholder": "Штрих-код",
     "allCategories": "Баары",

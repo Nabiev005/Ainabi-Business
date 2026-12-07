@@ -372,6 +372,8 @@ export interface SaleDetailItem {
   serialNumbers: string[];
   returnedSerials: string[];
   warrantyUntil: string | null;
+  /** Set on a kit line ("Комплект"): the main line it went free with. */
+  kitParentId: string | null;
 }
 
 export interface SaleDetail {

@@ -3,6 +3,7 @@ import type { Business, SaleDetail } from "../types";
 import type { Reservation } from "../services/reservation.service";
 import type { ReorderSuggestion } from "../services/stock.service";
 import { formatDate, formatDateTime, formatMoney, formatNumber, unitLabel } from "./format";
+import { withKitsUnderMain } from "./saleKit";
 import { whatsappLink } from "./whatsapp";
 
 /** Ready-to-send WhatsApp texts: a receipt, a reservation reminder, an order to a supplier. */
@@ -17,8 +18,9 @@ export function whatsappShareLink(phone: string | null | undefined, text: string
 }
 
 export function receiptMessage(sale: SaleDetail, business: Pick<Business, "name" | "phone" | "address">) {
-  const lines = sale.items.map((item) => {
+  const lines = withKitsUnderMain(sale.items).map((item) => {
     const qty = item.packageName ? `${formatNumber(item.packageQuantity ?? 0)} ${item.packageName}` : `${formatNumber(item.quantity)} ${unitLabel(item.unit)}`;
+    if (item.kitParentId) return `   └ ${t("pos.kit.label")}: ${item.productName} — ${qty} (${t("pos.kit.free")})`;
     return `• ${item.productName} — ${qty} × ${formatMoney(item.price)} = ${formatMoney(item.total)}`;
   });
   const out = [

@@ -8,6 +8,7 @@ import { useLabels } from "../../hooks/useLabels";
 import { formatDate, formatDateTime, formatMoney, formatNumber, unitLabel } from "../../utils/format";
 import { hasWarranty, printSaleReceipt, printWarrantyCard } from "../../utils/documents";
 import { receiptMessage, whatsappShareLink } from "../../utils/messages";
+import { withKitsUnderMain } from "../../utils/saleKit";
 import type { SaleDetail } from "../../types";
 
 interface SaleDrawerProps {
@@ -82,10 +83,12 @@ export function SaleDrawer({ sale, onClose, onReturn }: SaleDrawerProps) {
         </div>
 
         <div className="stack gap-3">
-          {sale.items.map((item) => (
-            <div key={item.id} className="sale-line">
+          {withKitsUnderMain(sale.items).map((item) => (
+            <div key={item.id} className={`sale-line${item.kitParentId ? " sale-line-kit" : ""}`}>
               <div className="row gap-2">
-                <strong style={{ flex: 1 }}>{item.productName}</strong>
+                <strong style={{ flex: 1 }}>
+                  {item.kitParentId && <Badge variant="info">{t("pos.kit.label")}</Badge>} {item.productName}
+                </strong>
                 <span className="mono-num">{formatMoney(item.total)}</span>
               </div>
               <div className="text-muted" style={{ fontSize: "var(--font-size-sm)" }}>

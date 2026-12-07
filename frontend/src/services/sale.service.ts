@@ -7,6 +7,8 @@ export interface SaleItemPayload {
   quantity: number;
   serialNumbers?: string[];
   packageId?: string | null;
+  /** Kit line: index in `items` of the main item it goes free with. */
+  kitOf?: number | null;
 }
 
 export interface CreateSalePayload {
