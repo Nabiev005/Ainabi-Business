@@ -150,7 +150,7 @@ export default function Landing() {
   }
 
   return (
-    <div className="landing">
+    <div className="landing" data-theme="light">
       <nav className="landing-nav">
         <div className="landing-brand">
           <BrandLogo size={36} />

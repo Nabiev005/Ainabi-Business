@@ -37,3 +37,11 @@
 .brand-logo-light .brand-wordmark-sub {
   color: #a5c0ff;
 }
+
+/* Dark theme: the "dark" (ink-coloured) wordmark would vanish on a dark page. */
+[data-theme="dark"] .brand-logo-dark .brand-wordmark-name {
+  color: var(--color-text-primary);
+}
+[data-theme="dark"] .brand-logo-dark .brand-wordmark-sub {
+  color: var(--color-primary-500);
+}
