@@ -163,14 +163,23 @@ export async function createSale(
   }
   let total = round2(payable - bonusUsed);
 
+  // Trade-in: the customer's old device pays part of the bill. `total` stays
+  // the revenue; only `total − tradeInAmount` is money (drawer, debt, bonus).
+  const tradeIn = input.tradeIn ?? null;
+  const tradeInAmount = tradeIn ? round2(tradeIn.price) : 0;
+  if (tradeInAmount > total + 0.005) throw ApiError.badRequest("Trade-in баасы сатуунун суммасынан ашпашы керек.");
+  const tradeInSerial = tradeIn?.serial && business.trackSerials ? tradeIn.serial.trim().toUpperCase() : null;
+  const tradeInProduct = tradeIn?.productId ? await prisma.product.findFirst({ where: { id: tradeIn.productId, businessId } }) : null;
+  if (tradeIn?.productId && !tradeInProduct) throw ApiError.badRequest("Trade-in товары табылган жок.");
+
   // Installment (рассрочка): what's left after the down payment is financed
   // and gets the markup; it's paid back monthly through the sale's debt.
   let installment: { months: number; rate: number; markup: number; downPayment: number; schedule: { dueDate: string; amount: number; position: number }[] } | null = null;
   if (input.installment) {
     const { months, ratePercent, firstDueDate } = input.installment;
     const downPayment = round2(input.installment.downPayment);
-    if (downPayment >= total) throw ApiError.badRequest("Алгачкы төлөм жалпы суммадан аз болушу керек.");
-    const financed = round2(total - downPayment);
+    if (downPayment >= total - tradeInAmount) throw ApiError.badRequest("Алгачкы төлөм жалпы суммадан аз болушу керек.");
+    const financed = round2(total - tradeInAmount - downPayment);
     const markup = Math.round((financed * ratePercent) / 100);
     total = round2(total + markup);
     const today = dayKey(new Date());
@@ -188,7 +197,7 @@ export async function createSale(
     };
   }
   const earnsBonus = bonusOn && !!customer && input.paymentMethod !== "DEBT" && input.priceLevel === "RETAIL";
-  const bonusEarned = earnsBonus ? Math.floor((total * toNumber(business.bonusPercent)) / 100) : 0;
+  const bonusEarned = earnsBonus ? Math.floor(((total - tradeInAmount) * toNumber(business.bonusPercent)) / 100) : 0;
 
   if (input.paymentMethod === "DEBT" && !input.customerId) {
     throw ApiError.badRequest("Карызга сатуу үчүн кардар талап кылынат.");
@@ -217,6 +226,23 @@ export async function createSale(
         }
       }
 
+      // The trade-in device's product: the one picked, or a new one made now.
+      const tradeInProductId = !tradeIn
+        ? null
+        : (tradeInProduct?.id ??
+          (
+            await tx.product.create({
+              data: {
+                businessId,
+                name: tradeIn.name!.trim(),
+                purchasePrice: tradeInAmount,
+                salePrice: tradeIn.salePrice ?? tradeInAmount,
+                quantity: 0,
+                requiresSerial: !!tradeInSerial,
+              },
+            })
+          ).id);
+
       const number = await nextNumber(tx, businessId, "saleCounter");
       const sale = await tx.sale.create({
         data: {
@@ -240,6 +266,9 @@ export async function createSale(
           installmentRate: installment?.rate ?? null,
           installmentMarkup: installment?.markup ?? 0,
           downPayment: installment?.downPayment ?? 0,
+          tradeInAmount,
+          tradeInProductId,
+          tradeInSerial,
         },
       });
 
@@ -317,6 +346,10 @@ export async function createSale(
         });
       }
 
+      if (tradeIn && tradeInProductId) {
+        await addTradeInUnit(tx, { businessId, employeeId, locationId, saleId: sale.id, number, productId: tradeInProductId, amount: tradeInAmount, serial: tradeInSerial, unit: tradeIn });
+      }
+
       if (input.paymentMethod === "DEBT" && input.customerId) {
         const paid = installment?.downPayment ?? 0;
         const debt = await tx.debt.create({
@@ -324,9 +357,9 @@ export async function createSale(
             businessId,
             customerId: input.customerId,
             saleId: sale.id,
-            totalAmount: total,
+            totalAmount: round2(total - tradeInAmount),
             paidAmount: paid,
-            remainingAmount: round2(total - paid),
+            remainingAmount: round2(total - tradeInAmount - paid),
             status: paid > 0 ? "PARTIAL" : "OPEN",
             comment: installment ? `Сатуу №${number}, рассрочка ${installment.months} ай` : `Сатуу №${number}`,
             installments: installment ? { create: installment.schedule } : undefined,
@@ -352,6 +385,55 @@ export async function createSale(
   );
 
   return getSale(businessId, sale.id);
+}
+
+/** Trade-in: the old device enters stock at what the shop paid, with its own condition. */
+async function addTradeInUnit(
+  tx: Prisma.TransactionClient,
+  t: {
+    businessId: string;
+    employeeId: string;
+    locationId: string;
+    saleId: string;
+    number: number;
+    productId: string;
+    amount: number;
+    serial: string | null;
+    unit: NonNullable<CreateSaleInput["tradeIn"]>;
+  },
+) {
+  await changeStock(tx, { businessId: t.businessId, productId: t.productId, locationId: t.locationId, delta: 1 });
+  await tx.stockMovement.create({
+    data: {
+      businessId: t.businessId,
+      productId: t.productId,
+      type: "IN",
+      quantity: 1,
+      purchasePrice: t.amount,
+      saleId: t.saleId,
+      employeeId: t.employeeId,
+      locationId: t.locationId,
+      comment: `Trade-in, сатуу №${t.number}`,
+    },
+  });
+  if (!t.serial) return;
+
+  const details = {
+    condition: t.unit.condition ?? null,
+    batteryHealth: t.unit.batteryHealth ?? null,
+    ssdHealth: t.unit.ssdHealth ?? null,
+    defects: t.unit.defects || null,
+    photos: t.unit.photos ?? [],
+  };
+  const known = await tx.productSerial.findUnique({ where: { businessId_serial: { businessId: t.businessId, serial: t.serial } } });
+  if (known?.status === "IN_STOCK") throw ApiError.conflict(`"${t.serial}" номери мурунтан складда бар.`);
+  if (known) {
+    // A unit this shop once sold comes back.
+    await tx.productSerial.update({ where: { id: known.id }, data: { productId: t.productId, status: "IN_STOCK", saleId: null, soldAt: null, ...details } });
+  } else {
+    await tx.productSerial.create({ data: { businessId: t.businessId, productId: t.productId, serial: t.serial, ...details } });
+  }
+  await tx.product.update({ where: { id: t.productId }, data: { requiresSerial: true } });
 }
 
 // ---------------------------------------------------------------------------
@@ -430,9 +512,19 @@ export async function getSale(businessId: string, id: string) {
   if (!sale) throw ApiError.notFound("Сатуу табылган жок.");
 
   const location = sale.locationId ? await prisma.location.findUnique({ where: { id: sale.locationId } }) : null;
+  const tradeInProduct = sale.tradeInProductId
+    ? await prisma.product.findFirst({ where: { id: sale.tradeInProductId, businessId }, select: { id: true, name: true } })
+    : null;
+  const tradeInAmount = toNumber(sale.tradeInAmount);
 
   return {
     id: sale.id,
+    tradeIn:
+      tradeInAmount > 0
+        ? { amount: tradeInAmount, productId: sale.tradeInProductId, productName: tradeInProduct?.name ?? null, serial: sale.tradeInSerial }
+        : null,
+    /** Money actually received (or owed): the total less the trade-in device. */
+    paid: round2(toNumber(sale.total) - tradeInAmount),
     number: sale.number,
     subtotal: toNumber(sale.subtotal),
     discount: toNumber(sale.discount),

@@ -602,6 +602,12 @@ model Sale {
   installmentRate   Decimal?      @db.Decimal(5, 2)
   installmentMarkup Decimal       @default(0) @db.Decimal(12, 2)
   downPayment       Decimal       @default(0) @db.Decimal(12, 2)
+  // Trade-in: part of `total` paid with the customer's old device, which
+  // joined the stock (tradeInProductId, unit tradeInSerial) at this cost.
+  // `total` stays the revenue; money received = total − tradeInAmount.
+  tradeInAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  tradeInProductId  String?
+  tradeInSerial     String?
   createdAt         DateTime      @default(now())
 
   items             SaleItem[]
