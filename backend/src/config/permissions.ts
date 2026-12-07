@@ -32,6 +32,8 @@ export const PERMISSIONS = {
   "returns.view": ["OWNER", "ACCOUNTANT", "REGISTRAR"],
   // Everyone else is capped at Business.maxDiscountPercent per receipt.
   "discounts.unlimited": MANAGEMENT,
+  // Give accessories away free as a kit with a sold item (owner's call: not ADMIN).
+  "sales.kit": ["OWNER", "CASHIER"],
   // Give the wholesale price to anyone, and mark customers as wholesale.
   // Everyone else gets it only for customers already marked — otherwise the
   // wholesale button would be a way around the discount cap.

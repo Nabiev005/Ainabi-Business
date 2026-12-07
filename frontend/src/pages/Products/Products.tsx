@@ -7,7 +7,8 @@ import { SkeletonRows } from "../../components/ui/Skeleton";
 import { Badge } from "../../components/ui/Badge";
 import { Pagination } from "../../components/ui/Pagination";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
-import { ProductDrawer, ProductFormValues } from "./ProductDrawer";
+import { ProductDrawer, ProductFormValues, productDraftKey } from "./ProductDrawer";
+import { loadDraft } from "../../utils/formDraft";
 import { ImportModal } from "./ImportModal";
 import { VariantGroupDrawer } from "./VariantGroupDrawer";
 import { useToast } from "../../hooks/useToast";
@@ -51,6 +52,11 @@ export default function Products() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  // Back after the phone reloaded the page mid-entry: reopen the half-filled product.
+  const businessId = session?.business.id;
+  useEffect(() => {
+    if (businessId && loadDraft(productDraftKey(businessId))) setDrawerOpen(true);
+  }, [businessId]);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);

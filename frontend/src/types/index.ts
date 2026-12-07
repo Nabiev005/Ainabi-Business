@@ -14,6 +14,7 @@ export type Permission =
   | "returns.view"
   | "stock.stale"
   | "discounts.unlimited"
+  | "sales.kit"
   | "prices.wholesale"
   | "shifts.use"
   | "shifts.viewAll"
@@ -239,12 +240,27 @@ export interface VariantGroup {
   variants: Product[];
 }
 
-export interface ProductSerialUnit {
+export type UnitCondition = "NEW" | "OPEN_BOX" | "USED";
+
+/** A unit's own state — used goods differ unit to unit. */
+export interface SerialUnitDetails {
+  condition: UnitCondition | null;
+  batteryHealth: number | null;
+  ssdHealth: number | null;
+  defects: string | null;
+}
+
+export interface ProductSerialUnit extends SerialUnitDetails {
   id: string;
   serial: string;
   status: "IN_STOCK" | "SOLD";
   createdAt: string;
   soldAt: string | null;
+  photoCount: number;
+}
+
+export interface SerialUnitWithPhotos extends Omit<ProductSerialUnit, "photoCount"> {
+  photos: string[];
 }
 
 export interface ProductBatch {
@@ -371,6 +387,8 @@ export interface SaleDetailItem {
   serialNumbers: string[];
   returnedSerials: string[];
   warrantyUntil: string | null;
+  /** Set on a kit line ("Комплект"): the main line it went free with. */
+  kitParentId: string | null;
 }
 
 export interface SaleDetail {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -40,6 +40,8 @@ import * as productService from "../../services/product.service";
 import * as categoryService from "../../services/category.service";
 import * as customerService from "../../services/customer.service";
 import * as saleService from "../../services/sale.service";
+import type { SaleItemPayload } from "../../services/sale.service";
+import { ProductSearchBox } from "../../components/ProductSearchBox";
 import * as shiftService from "../../services/shift.service";
 import * as reservationService from "../../services/reservation.service";
 import type { Reservation } from "../../services/reservation.service";
@@ -50,7 +52,8 @@ import { formatMoney, formatNumber, unitLabel } from "../../utils/format";
 import { buildPaymentQrText, generateQrDataUrl } from "../../utils/qr";
 import { attributeChips } from "../../utils/attributes";
 import { hasWarranty, printSaleReceipt, printWarrantyCard } from "../../utils/documents";
-import type { Category, Customer, PaymentMethod, Product, SaleDetail } from "../../types";
+import type { Category, Customer, PaymentMethod, Product, ProductSerialUnit, SaleDetail } from "../../types";
+import { unitSummary } from "../../components/SerialUnitFields";
 import { CustomerBriefCard } from "./CustomerBriefCard";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
@@ -63,6 +66,8 @@ interface CartLine {
   quantity: number;
   /** IMEI / serial per unit — only used when product.requiresSerial. */
   serials: string[];
+  /** Kit line ("Комплект"): key of the main line it goes free with. */
+  kitOf: string | null;
 }
 
 type PriceLevel = "RETAIL" | "WHOLESALE";
@@ -78,6 +83,29 @@ const DECIMAL_UNITS = new Set(["KG", "LITER", "METER"]);
 
 /** What's available to sell here: this branch's stock when known (minus what
  * is held for reservations), else the total. */
+/** Drops kit lines whose main line is gone. Use as `lines.filter(keepKitWithMain)`. */
+function keepKitWithMain(line: CartLine, _index: number, lines: CartLine[]) {
+  return !line.kitOf || lines.some((l) => l.key === line.kitOf);
+}
+
+/** Request items: each main line followed by its kit lines, which point back by index. */
+function saleItems(cart: CartLine[]): SaleItemPayload[] {
+  const items: SaleItemPayload[] = [];
+  for (const main of cart.filter((l) => !l.kitOf)) {
+    const mainIndex = items.length;
+    for (const line of [main, ...cart.filter((l) => l.kitOf === main.key)]) {
+      items.push({
+        productId: line.product.id,
+        quantity: line.quantity,
+        packageId: line.packageId,
+        ...(line.product.requiresSerial ? { serialNumbers: line.serials.slice(0, line.quantity).map((s) => s.trim()) } : {}),
+        ...(line.kitOf ? { kitOf: mainIndex } : {}),
+      });
+    }
+  }
+  return items;
+}
+
 function available(product: Product) {
   return (product.locationQuantity ?? product.quantity) - (product.locationReserved ?? 0);
 }
@@ -93,7 +121,8 @@ function baseQuantity(line: CartLine) {
 }
 
 /** Price of one sold unit of the line (a package, or one base unit) — mirrors the server. */
-function linePrice(line: Pick<CartLine, "product" | "packageId">, level: PriceLevel) {
+function linePrice(line: Pick<CartLine, "product" | "packageId"> & { kitOf?: string | null }, level: PriceLevel) {
+  if (line.kitOf) return 0;
   const { product } = line;
   const pkg = packageOf(line);
   const wholesale = level === "WHOLESALE" && product.wholesalePrice !== null;
@@ -202,9 +231,11 @@ function QrPaymentPanel({ businessName, qrPaymentInfo, amount }: { businessName:
 
 /** One IMEI box per unit; Enter jumps to the next box (handheld scanners
  * "type" the code and press Enter). In-stock serials are suggested. */
-function SerialInputs({ line, suggestions, onChange }: { line: CartLine; suggestions: string[]; onChange: (index: number, value: string) => void }) {
+function SerialInputs({ line, units, onChange }: { line: CartLine; units: ProductSerialUnit[]; onChange: (index: number, value: string) => void }) {
   const { t } = useTranslation();
   const listId = `serials-${line.product.id}`;
+  const suggestions = units.map((u) => u.serial);
+  const unitOf = (serial: string | undefined) => (serial ? units.find((u) => u.serial === serial.trim().toUpperCase()) : undefined);
   return (
     <div className="pos-serials">
       {suggestions.length > 0 && (
@@ -214,9 +245,11 @@ function SerialInputs({ line, suggestions, onChange }: { line: CartLine; suggest
           ))}
         </datalist>
       )}
-      {Array.from({ length: line.quantity }, (_, index) => (
+      {Array.from({ length: line.quantity }, (_, index) => {
+        const unit = unitOf(line.serials[index]);
+        return (
+        <Fragment key={index}>
         <input
-          key={index}
           className={`input pos-serial-input ${line.serials[index]?.trim() ? "" : "is-empty"}`}
           data-serial={`${line.key}-${index}`}
           list={suggestions.length > 0 ? listId : undefined}
@@ -229,7 +262,16 @@ function SerialInputs({ line, suggestions, onChange }: { line: CartLine; suggest
             document.querySelector<HTMLInputElement>(`[data-serial="${line.key}-${index + 1}"]`)?.focus();
           }}
         />
-      ))}
+        {unit?.condition && (
+          // What the buyer gets: condition, battery, SSD and defects of this very unit.
+          <div className={`pos-unit-info ${unit.condition === "NEW" ? "is-new" : ""}`}>
+            {unitSummary(t, unit)}
+            {unit.defects ? ` · ${unit.defects}` : ""}
+          </div>
+        )}
+        </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -276,12 +318,15 @@ export default function Pos() {
   const [cashGiven, setCashGiven] = useState("");
   const [completing, setCompleting] = useState(false);
   const [bumpedKey, setBumpedKey] = useState<string | null>(null);
-  const [serialSuggestions, setSerialSuggestions] = useState<Record<string, string[]>>({});
+  /** In-stock units per serial-tracked product: datalist hints and each unit's condition. */
+  const [serialSuggestions, setSerialSuggestions] = useState<Record<string, ProductSerialUnit[]>>({});
 
   const [variantGroup, setVariantGroup] = useState<{ name: string; variants: Product[] } | null>(null);
   const [analogsFor, setAnalogsFor] = useState<{ product: Product; analogs: Product[] } | null>(null);
   const [prescriptionAsk, setPrescriptionAsk] = useState(false);
   const [lastSale, setLastSale] = useState<SaleDetail | null>(null);
+  /** Key of the cart line whose kit ("Комплект") picker is open. */
+  const [kitFor, setKitFor] = useState<string | null>(null);
   const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
   const [bonusUse, setBonusUse] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -355,7 +400,7 @@ export default function Pos() {
         setLocationId(r.locationId);
         setReservation(r);
         if (r.customerId) setCustomerId(r.customerId);
-        setCart(products.map((p, index) => ({ key: p.id, product: p, packageId: null, quantity: r.items[index].quantity, serials: [] })));
+        setCart(products.map((p, index) => ({ key: p.id, product: p, packageId: null, quantity: r.items[index].quantity, serials: [], kitOf: null })));
         products.forEach((p) => loadSerialSuggestions(p));
       })
       .catch((error) => showToast({ variant: "error", title: t("common.loadFailed"), message: extractErrorMessage(error) }));
@@ -405,7 +450,7 @@ export default function Pos() {
     if (!product.requiresSerial || serialSuggestions[product.id]) return;
     productService
       .listSerials(product.id, "IN_STOCK")
-      .then((list) => setSerialSuggestions((prev) => ({ ...prev, [product.id]: list.map((s) => s.serial) })))
+      .then((list) => setSerialSuggestions((prev) => ({ ...prev, [product.id]: list })))
       .catch(() => undefined);
   }
 
@@ -447,7 +492,7 @@ export default function Pos() {
           return { ...line, quantity, serials };
         });
       }
-      return [...prev, { key, product, packageId, quantity: step, serials: serial ? [serial] : [] }];
+      return [...prev, { key, product, packageId, quantity: step, serials: serial ? [serial] : [], kitOf: null }];
     });
     loadSerialSuggestions(product);
     // Quick visual confirmation that the tap registered — the cart line pops once.
@@ -489,12 +534,32 @@ export default function Pos() {
           }
           return { ...line, quantity: next };
         })
-        .filter((line) => line.quantity > 0),
+        .filter((line) => line.quantity > 0)
+        .filter(keepKitWithMain),
     );
   }
 
+  /** Free accessory for a main cart line; stock is checked like any line. */
+  function addKitItem(mainKey: string, product: Product) {
+    const key = `kit:${mainKey}:${product.id}`;
+    if (usedBase(product.id) + 1 > avail(product) + 1e-9) {
+      showToast({ variant: "error", title: t("pos.insufficientStockTitle"), message: t("pos.insufficientStockOnly", { name: product.name, qty: formatNumber(avail(product)) }) });
+      return;
+    }
+    setCart((prev) => {
+      if (prev.some((l) => l.key === key)) return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
+      // Right after the main line and the kit lines it already has.
+      let at = prev.findIndex((l) => l.key === mainKey);
+      if (at === -1) return prev;
+      while (prev[at + 1]?.kitOf === mainKey) at++;
+      const line: CartLine = { key, product, packageId: null, quantity: 1, serials: [], kitOf: mainKey };
+      return [...prev.slice(0, at + 1), line, ...prev.slice(at + 1)];
+    });
+    loadSerialSuggestions(product);
+  }
+
   function setLineQuantity(key: string, quantity: number) {
-    setCart((prev) => prev.map((line) => (line.key === key ? { ...line, quantity } : line)).filter((line) => line.quantity > 0));
+    setCart((prev) => prev.map((line) => (line.key === key ? { ...line, quantity } : line)).filter((line) => line.quantity > 0).filter(keepKitWithMain));
   }
 
   function setLinePackage(key: string, packageId: string | null) {
@@ -503,7 +568,11 @@ export default function Pos() {
       if (!line) return prev;
       const newKey = packageId ? `${line.product.id}:${packageId}` : line.product.id;
       if (prev.some((l) => l.key === newKey)) return prev;
-      return prev.map((l) => (l.key === key ? { ...l, key: newKey, packageId, quantity: 1 } : l));
+      return prev.map((l) => {
+        if (l.key === key) return { ...l, key: newKey, packageId, quantity: 1 };
+        // Kit lines follow their main line to its new key.
+        return l.kitOf === key ? { ...l, kitOf: newKey } : l;
+      });
     });
   }
 
@@ -597,12 +666,7 @@ export default function Pos() {
     setCompleting(true);
     try {
       const sale = await saleService.createSale({
-        items: cart.map((line) => ({
-          productId: line.product.id,
-          quantity: line.quantity,
-          packageId: line.packageId,
-          ...(line.product.requiresSerial ? { serialNumbers: line.serials.slice(0, line.quantity).map((s) => s.trim()) } : {}),
-        })),
+        items: saleItems(cart),
         discount: appliedDiscount,
         surcharge,
         surchargeNote: surcharge > 0 ? surchargeNote.trim() || null : null,
@@ -782,17 +846,24 @@ export default function Pos() {
               const decimals = !pkg && DECIMAL_UNITS.has(line.product.unit);
               const maxQty = (avail(line.product) - usedBase(line.product.id, line.key)) / (pkg?.factor ?? 1);
               return (
-                <div className="pos-cart-line" key={line.key}>
+                <div className={`pos-cart-line${line.kitOf ? " pos-cart-line-kit" : ""}`} key={line.key}>
                   <div className="pos-cart-item">
                     <div className="pos-cart-item-info">
                       <div className="pos-cart-item-name">
+                        {line.kitOf && <span className="pos-kit-tag">{t("pos.kit.label")}</span>}
                         {line.product.name}
                         {line.product.prescriptionRequired && business?.checkPrescription && <span className="pos-rx">Rx</span>}
                       </div>
                       <div className="pos-cart-item-price">
-                        {formatNumber(line.quantity)} {pkg ? pkg.name : unitLabel(line.product.unit)} × {formatMoney(price)}
+                        {formatNumber(line.quantity)} {pkg ? pkg.name : unitLabel(line.product.unit)} × {line.kitOf ? t("pos.kit.free") : formatMoney(price)}
                       </div>
-                      {line.product.packages.length > 0 && !line.product.requiresSerial && (
+                      {!line.kitOf && sessionCan(session, "sales.kit") && (
+                        <button type="button" className="pos-kit-add" onClick={() => setKitFor(line.key)}>
+                          <Plus size={12} /> {t("pos.kit.add")}
+                        </button>
+                      )}
+                      {/* Not on kit lines: a new package key would let a scan of the same product land in the free line. */}
+                      {line.product.packages.length > 0 && !line.product.requiresSerial && !line.kitOf && (
                         <select
                           className="pos-unit-select"
                           value={line.packageId ?? ""}
@@ -826,14 +897,14 @@ export default function Pos() {
                       </button>
                     </div>
                     <span className="pos-cart-item-total mono-num">{formatMoney(price * line.quantity)}</span>
-                    <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setCart((prev) => prev.filter((l) => l.key !== line.key))} aria-label={t("pos.cart.removeAria")}>
+                    <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setCart((prev) => prev.filter((l) => l.key !== line.key).filter(keepKitWithMain))} aria-label={t("pos.cart.removeAria")}>
                       <Trash2 size={15} color="var(--color-danger-text)" />
                     </button>
                   </div>
                   {line.product.requiresSerial && (
                     <SerialInputs
                       line={line}
-                      suggestions={serialSuggestions[line.product.id] ?? []}
+                      units={serialSuggestions[line.product.id] ?? []}
                       onChange={(index, value) => setLineSerial(line.key, index, value)}
                     />
                   )}
@@ -1099,6 +1170,31 @@ export default function Pos() {
         onConfirm={() => completeSale(true)}
         onCancel={() => setPrescriptionAsk(false)}
       />
+
+      <Modal open={!!kitFor} onClose={() => setKitFor(null)}>
+        {kitFor && (
+          <div className="stack gap-4">
+            <div>
+              <h3 className="card-title">{t("pos.kit.pickTitle")}</h3>
+              <p className="card-subtitle">{cart.find((l) => l.key === kitFor)?.product.name}</p>
+            </div>
+            <ProductSearchBox autoFocus locationId={locationId || undefined} onPick={(product) => addKitItem(kitFor, product)} />
+            <div className="stack gap-2">
+              {cart
+                .filter((l) => l.kitOf === kitFor)
+                .map((l) => (
+                  <div key={l.key} className="row gap-2">
+                    <span className="spacer">{l.product.name}</span>
+                    <span className="mono-num">× {formatNumber(l.quantity)}</span>
+                  </div>
+                ))}
+            </div>
+            <button className="btn btn-primary" onClick={() => setKitFor(null)}>
+              {t("pos.kit.done")}
+            </button>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={!!lastSale} onClose={() => setLastSale(null)}>
         {lastSale && (

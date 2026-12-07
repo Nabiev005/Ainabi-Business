@@ -928,6 +928,27 @@
     }
   },
   "products": {
+    "unitState": {
+      "condition": {
+        "NEW": "Жаңы",
+        "OPEN_BOX": "Open box",
+        "USED": "Б/у"
+      },
+      "battery": "Батареянын абалы, %",
+      "batteryShort": "Батарея {{value}}%",
+      "ssd": "SSD ден соолугу, %",
+      "ssdShort": "SSD {{value}}%",
+      "defects": "Дефекттер",
+      "defectsPlaceholder": "Мис.: капкагында сызык, бир баскыч иштебейт",
+      "addPhoto": "Сүрөт",
+      "photoAlt": "Дефекттин сүрөтү {{n}}",
+      "maxPhotos": "Эң көп {{count}} сүрөт",
+      "applyAll": "Баарына:",
+      "serialPlaceholder": "{{n}}-даананын сериялык номери / IMEI",
+      "addUnit": "Даана кошуу",
+      "rowsHint": "Ар бир даана үчүн өз номери. Санын көбөйтсөңүз, жаңы саптар өзү чыгат.",
+      "open": "Даананын абалын көрүү"
+    },
     "title": "Товарлар",
     "subtitle": "Дүкөнүңүздөгү бардык товарларды башкарыңыз",
     "add": "Товар кошуу",
@@ -966,6 +987,8 @@
     "deleteConfirmTitle": "Товарды өчүрөсүзбү?",
     "deleteConfirmDescription": "\"{{name}}\" товары архивге жөнөтүлөт жана тизмеде көрүнбөй калат.",
     "drawer": {
+      "draftRestored": "Акыркы жолу сакталбай калган товар калыбына келтирилди.",
+      "draftDiscard": "Тазалоо",
       "editTitle": "Товарды өзгөртүү",
       "addTitle": "Жаңы товар кошуу",
       "addSubtitle": "Товардын толук маалыматын киргизиңиз",
@@ -1114,6 +1137,13 @@
     }
   },
   "pos": {
+    "kit": {
+      "add": "Комплект",
+      "label": "Комплект",
+      "pickTitle": "Комплектке товар тандаңыз",
+      "free": "бекер",
+      "done": "Даяр"
+    },
     "searchPlaceholder": "Товар издөө",
     "barcodePlaceholder": "Штрих-код",
     "allCategories": "Баары",

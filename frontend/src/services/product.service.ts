@@ -7,6 +7,8 @@ import type {
   ProductBatch,
   ProductPackage,
   ProductSerialUnit,
+  SerialUnitDetails,
+  SerialUnitWithPhotos,
   ProductUnit,
   ScannedProduct,
   VariantDimension,
@@ -126,6 +128,16 @@ export async function setAnalogs(productId: string, analogIds: string[]): Promis
 
 export async function listSerials(productId: string, status?: "IN_STOCK" | "SOLD"): Promise<ProductSerialUnit[]> {
   const { data } = await api.get<ProductSerialUnit[]>(`/products/${productId}/serials`, { params: { status } });
+  return data;
+}
+
+export async function getSerial(productId: string, serialId: string): Promise<SerialUnitWithPhotos> {
+  const { data } = await api.get<SerialUnitWithPhotos>(`/products/${productId}/serials/${serialId}`);
+  return data;
+}
+
+export async function updateSerial(productId: string, serialId: string, input: SerialUnitDetails & { photos: string[] }): Promise<SerialUnitWithPhotos> {
+  const { data } = await api.put<SerialUnitWithPhotos>(`/products/${productId}/serials/${serialId}`, input);
   return data;
 }
 

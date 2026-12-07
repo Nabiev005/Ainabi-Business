@@ -12,6 +12,8 @@ import {
   productSchema,
   ProductInput,
   ProductQuery,
+  SerialUnitInput,
+  SerialUnitUpdateInput,
   VariantGroupInput,
 } from "../validators/product.validator";
 import { parseProductFields, ProductFieldDef } from "../validators/settings.validator";
@@ -414,8 +416,28 @@ async function addInitialStock(
 /** Registers units typed into the product form as in stock. A number the
  * business already knows is refused: re-buying a sold unit is a trade-in
  * receipt, which keeps its history. */
-async function registerSerials(db: Db, businessId: string, productId: string, serials: string[], stockQuantity: number) {
-  if (serials.length === 0) return;
+/** Units to register: `serialUnits` (with their condition) or plain `serialNumbers`. */
+function unitsFromInput(input: Pick<ProductInput, "serialNumbers" | "serialUnits">): SerialUnitInput[] {
+  const raw: SerialUnitInput[] = input.serialUnits ?? (input.serialNumbers ?? []).map((serial) => ({ serial }));
+  const withSerial = raw.filter((u) => u.serial.trim());
+  const serials = normalizeSerials(withSerial.map((u) => u.serial));
+  return withSerial.map((u, i) => ({ ...u, serial: serials[i] }));
+}
+
+/** The unit-detail columns of a ProductSerial, from a validated input. */
+function unitData(unit: SerialUnitUpdateInput) {
+  return {
+    ...(unit.condition !== undefined ? { condition: unit.condition } : {}),
+    ...(unit.batteryHealth !== undefined ? { batteryHealth: unit.batteryHealth } : {}),
+    ...(unit.ssdHealth !== undefined ? { ssdHealth: unit.ssdHealth } : {}),
+    ...(unit.defects !== undefined ? { defects: unit.defects || null } : {}),
+    ...(unit.photos !== undefined ? { photos: unit.photos } : {}),
+  };
+}
+
+async function registerSerials(db: Db, businessId: string, productId: string, units: SerialUnitInput[], stockQuantity: number) {
+  if (units.length === 0) return;
+  const serials = units.map((u) => u.serial);
   const inStock = await db.productSerial.count({ where: { businessId, productId, status: "IN_STOCK" } });
   assertSerialsFitStock(inStock + serials.length, stockQuantity);
 
@@ -425,7 +447,7 @@ async function registerSerials(db: Db, businessId: string, productId: string, se
       known.status === "SOLD" ? `"${known.serial}" номери мурун сатылган.` : `"${known.serial}" номери мурунтан складда бар.`,
     );
   }
-  await db.productSerial.createMany({ data: serials.map((serial) => ({ businessId, productId, serial })) });
+  await db.productSerial.createMany({ data: units.map((u) => ({ businessId, productId, serial: u.serial, ...unitData(u) })) });
 }
 
 export async function createProduct(businessId: string, input: ProductInput, employeeId?: string) {
@@ -433,8 +455,8 @@ export async function createProduct(businessId: string, input: ProductInput, emp
     const config = await loadBusinessConfig(tx, businessId);
     await assertCategory(tx, businessId, input.categoryId);
     const { attributes, attributesText } = validateAttributes(config.fields, input.attributes);
-    const serials = config.business.trackSerials ? normalizeSerials(input.serialNumbers) : [];
-    const modules = moduleFields(config, { ...input, serialNumbers: serials });
+    const units = config.business.trackSerials ? unitsFromInput(input) : [];
+    const modules = moduleFields(config, { ...input, serialNumbers: units.map((u) => u.serial) });
     await assertScaleCodeFree(tx, businessId, modules.scaleCode);
 
     if (input.barcode) await assertBarcodeFree(tx, businessId, input.barcode);
@@ -467,7 +489,7 @@ export async function createProduct(businessId: string, input: ProductInput, emp
 
     if (input.packages?.length) await replacePackages(tx, businessId, product.id, input.packages);
     await addInitialStock(tx, config, product, input, employeeId);
-    await registerSerials(tx, businessId, product.id, serials, input.quantity);
+    await registerSerials(tx, businessId, product.id, units, input.quantity);
 
     const created = await tx.product.findUniqueOrThrow({ where: { id: product.id }, include: productInclude() });
     return serializeProduct(created);
@@ -481,8 +503,8 @@ export async function updateProduct(businessId: string, id: string, input: Produ
     const config = await loadBusinessConfig(tx, businessId);
     await assertCategory(tx, businessId, input.categoryId);
     const { attributes, attributesText } = validateAttributes(config.fields, input.attributes);
-    const serials = config.business.trackSerials ? normalizeSerials(input.serialNumbers) : [];
-    const modules = moduleFields(config, { ...input, serialNumbers: serials });
+    const units = config.business.trackSerials ? unitsFromInput(input) : [];
+    const modules = moduleFields(config, { ...input, serialNumbers: units.map((u) => u.serial) });
     await assertScaleCodeFree(tx, businessId, modules.scaleCode, id);
 
     if (input.barcode && input.barcode !== existing.barcode) {
@@ -509,7 +531,7 @@ export async function updateProduct(businessId: string, id: string, input: Produ
       },
     });
     if (input.packages) await replacePackages(tx, businessId, id, input.packages);
-    await registerSerials(tx, businessId, id, serials, toNumber(existing.quantity));
+    await registerSerials(tx, businessId, id, units, toNumber(existing.quantity));
 
     const updated = await tx.product.findUniqueOrThrow({ where: { id }, include: productInclude() });
     return serializeProduct(updated);
@@ -652,7 +674,36 @@ export async function listSerials(businessId: string, productId: string, status?
     orderBy: { createdAt: "desc" },
     take: 500,
   });
-  return serials.map((s) => ({ id: s.id, serial: s.serial, status: s.status, createdAt: s.createdAt, soldAt: s.soldAt }));
+  return serials.map(({ photos, ...s }) => ({ ...serializeUnit(s), photoCount: photos.length }));
+}
+
+type UnitRow = Omit<Prisma.ProductSerialGetPayload<object>, "photos">;
+
+function serializeUnit(s: UnitRow) {
+  return {
+    id: s.id,
+    serial: s.serial,
+    status: s.status,
+    createdAt: s.createdAt,
+    soldAt: s.soldAt,
+    condition: s.condition,
+    batteryHealth: s.batteryHealth,
+    ssdHealth: s.ssdHealth,
+    defects: s.defects,
+  };
+}
+
+/** One unit with its defect photos (the list leaves them out to stay light). */
+export async function getSerialUnit(businessId: string, productId: string, serialId: string) {
+  const unit = await prisma.productSerial.findFirst({ where: { id: serialId, businessId, productId } });
+  if (!unit) throw ApiError.notFound("Бул номер табылган жок.");
+  return { ...serializeUnit(unit), photos: unit.photos };
+}
+
+export async function updateSerialUnit(businessId: string, productId: string, serialId: string, input: SerialUnitUpdateInput) {
+  const { count } = await prisma.productSerial.updateMany({ where: { id: serialId, businessId, productId }, data: unitData(input) });
+  if (count === 0) throw ApiError.notFound("Бул номер табылган жок.");
+  return getSerialUnit(businessId, productId, serialId);
 }
 
 /** Removes a mistyped number. Sold units stay: they are the sale's history. */

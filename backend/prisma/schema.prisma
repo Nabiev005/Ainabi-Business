@@ -624,10 +624,16 @@ model SaleItem {
   // price is per package, packageQuantity is how many packages.
   packageName      String?
   packageQuantity  Decimal?  @db.Decimal(12, 3)
+  // Kit line ("Комплект"): a free accessory that went out with this main
+  // line of the same sale (price and total 0, cost still counted).
+  kitParentId      String?
+  kitParent        SaleItem?  @relation("SaleItemKit", fields: [kitParentId], references: [id], onDelete: Cascade)
+  kitItems         SaleItem[] @relation("SaleItemKit")
 
   returnItems SaleReturnItem[]
 
   @@index([saleId])
+  @@index([kitParentId])
   @@index([serialNumbers], type: Gin)
   @@map("sale_items")
 }
@@ -885,6 +891,13 @@ enum SerialStatus {
   SOLD
 }
 
+// Condition of one physical unit (a laptop as it came in).
+enum UnitCondition {
+  NEW
+  OPEN_BOX
+  USED
+}
+
 model ProductSerial {
   id         String       @id @default(cuid())
   businessId String
@@ -897,6 +910,13 @@ model ProductSerial {
   saleId     String?
   createdAt  DateTime     @default(now())
   soldAt     DateTime?
+  // This unit's own state (used goods differ unit to unit): null = not noted.
+  condition     UnitCondition?
+  batteryHealth Int? // %
+  ssdHealth     Int? // %
+  defects       String?
+  // Small JPEG data URLs of the defects (max 3).
+  photos        String[]       @default([])
 
   @@unique([businessId, serial])
   @@index([productId, status])

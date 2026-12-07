@@ -21,6 +21,30 @@ export const productPackageSchema = z.object({
   salePrice: optionalMoney.optional(),
 });
 
+const healthPercent = z.preprocess(
+  (v) => (v === "" || v === null || v === undefined ? null : Number(v)),
+  z.number().int().min(0, "0–100%").max(100, "0–100%").nullable(),
+);
+
+/** One defect photo: only the small JPEG the form makes, never a link. */
+const unitPhoto = z
+  .string()
+  .max(400_000, "Сүрөт өтө чоң")
+  .regex(/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/, "Сүрөт туура эмес");
+
+/** A physical unit's own state — used goods differ unit to unit. */
+export const serialUnitUpdateSchema = z.object({
+  condition: z.enum(["NEW", "OPEN_BOX", "USED"]).optional().nullable(),
+  batteryHealth: healthPercent.optional(),
+  ssdHealth: healthPercent.optional(),
+  defects: z.string().trim().max(LIMITS.comment).optional().nullable(),
+  photos: z.array(unitPhoto).max(3, "Эң көп 3 сүрөт").optional(),
+});
+
+export const serialUnitSchema = serialUnitUpdateSchema.extend({
+  serial: z.string().trim().max(LIMITS.short),
+});
+
 export const productSchema = z.object({
   name: z.string().min(1, "Товар атын жазыңыз").max(LIMITS.name),
   categoryId: z.string().optional().nullable(),
@@ -43,6 +67,8 @@ export const productSchema = z.object({
   requiresSerial: z.boolean().default(false),
   // Serial / IMEI numbers to register as in stock (added to the existing ones).
   serialNumbers: z.array(z.string().trim().max(LIMITS.short)).max(500).optional(),
+  // Same, with each unit's condition (new / open box / used + details).
+  serialUnits: z.array(serialUnitSchema).max(500).optional(),
   warrantyMonths: z.coerce.number().int().min(0).max(240).optional().nullable(),
   prescriptionRequired: z.boolean().default(false),
   scaleCode: z.preprocess(
@@ -120,6 +146,8 @@ export const importSchema = z.object({
 });
 
 export type ProductInput = z.infer<typeof productSchema>;
+export type SerialUnitInput = z.infer<typeof serialUnitSchema>;
+export type SerialUnitUpdateInput = z.infer<typeof serialUnitUpdateSchema>;
 export type ProductQuery = z.infer<typeof productQuerySchema>;
 export type VariantGroupInput = z.infer<typeof variantGroupSchema>;
 export type ImportInput = z.infer<typeof importSchema>;

@@ -2,6 +2,7 @@ import i18n from "../i18n";
 import type { Business, RepairOrder, SaleDetail } from "../types";
 import { formatDate, formatDateTime, formatMoney, formatNumber, unitLabel } from "./format";
 import { escapeHtml as e, printHtml } from "./print";
+import { withKitsUnderMain } from "./saleKit";
 
 /** Narrow thermal-printer layout (58/80 mm rolls), falls back fine on A4. */
 const RECEIPT_CSS = `
@@ -34,7 +35,7 @@ function header(business: Pick<Business, "name" | "address" | "phone">) {
 
 export function printSaleReceipt(sale: SaleDetail, business: Business) {
   const paymentLabels = t("labels.paymentMethod", { returnObjects: true }) as unknown as Record<string, string>;
-  const lines = sale.items
+  const lines = withKitsUnderMain(sale.items)
     .map((item) => {
       const qty = item.packageName
         ? `${formatNumber(item.packageQuantity ?? 0)} ${e(item.packageName)}`
@@ -42,7 +43,7 @@ export function printSaleReceipt(sale: SaleDetail, business: Business) {
       const serials = item.serialNumbers.length ? `<div class="small">IMEI/S/N: ${item.serialNumbers.map(e).join(", ")}</div>` : "";
       const warranty = item.warrantyUntil ? `<div class="small">${e(t("print.warrantyUntil", { date: formatDate(item.warrantyUntil) }))}</div>` : "";
       return `
-        <tr><td colspan="2" class="line-name">${e(item.productName)}</td></tr>
+        <tr><td colspan="2" class="line-name">${item.kitParentId ? `&nbsp;&nbsp;└ ${e(t("pos.kit.label"))}: ` : ""}${e(item.productName)}</td></tr>
         <tr><td>${qty} × ${e(formatMoney(item.price))}</td><td class="num">${e(formatMoney(item.total))}</td></tr>
         ${serials || warranty ? `<tr><td colspan="2">${serials}${warranty}</td></tr>` : ""}`;
     })

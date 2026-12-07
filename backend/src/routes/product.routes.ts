@@ -10,6 +10,7 @@ import {
   getAnalogsHandler,
   getByBarcodeHandler,
   getHandler,
+  getSerialHandler,
   getVariantGroupHandler,
   importHandler,
   listBatchesHandler,
@@ -17,6 +18,7 @@ import {
   listSerialsHandler,
   setAnalogsHandler,
   updateHandler,
+  updateSerialHandler,
 } from "../controllers/product.controller";
 
 const router = Router();
@@ -33,6 +35,8 @@ router.get("/:id", view, getHandler);
 router.get("/:id/analogs", view, getAnalogsHandler);
 router.put("/:id/analogs", manage, setAnalogsHandler);
 router.get("/:id/serials", view, listSerialsHandler);
+router.get("/:id/serials/:serialId", view, getSerialHandler);
+router.put("/:id/serials/:serialId", manage, updateSerialHandler);
 router.delete("/:id/serials/:serialId", manage, deleteSerialHandler);
 router.get("/:id/batches", view, listBatchesHandler);
 router.post("/", manage, createHandler);
