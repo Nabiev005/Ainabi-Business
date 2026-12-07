@@ -17,6 +17,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  Repeat2,
   ScanBarcode,
   Search,
   ShoppingCart,
@@ -57,6 +58,7 @@ import { unitSummary } from "../../components/SerialUnitFields";
 import { CustomerBriefCard } from "./CustomerBriefCard";
 import { TrustStrip } from "../../components/TrustStrip";
 import { ReferrerPicker } from "../../components/ReferrerPicker";
+import { TradeInModal, type TradeInDraft } from "./TradeInModal";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
 
@@ -327,6 +329,9 @@ export default function Pos() {
   const [analogsFor, setAnalogsFor] = useState<{ product: Product; analogs: Product[] } | null>(null);
   const [prescriptionAsk, setPrescriptionAsk] = useState(false);
   const [lastSale, setLastSale] = useState<SaleDetail | null>(null);
+  /** The customer's old device as part payment, and whether its form is open. */
+  const [tradeIn, setTradeIn] = useState<TradeInDraft | null>(null);
+  const [tradeInOpen, setTradeInOpen] = useState(false);
   /** Key of the cart line whose kit ("Комплект") picker is open. */
   const [kitFor, setKitFor] = useState<string | null>(null);
   const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
@@ -624,7 +629,10 @@ export default function Pos() {
     ? Math.max(0, Math.min(selectedCustomer?.bonusBalance ?? 0, Math.floor((payable * Number(business?.bonusMaxSpendPercent ?? 0)) / 100)))
     : 0;
   const appliedBonus = Math.min(bonusUse, bonusMax);
-  const baseTotal = Math.max(0, payable - appliedBonus);
+  const goodsTotal = Math.max(0, payable - appliedBonus);
+  // Trade-in pays part of it with the old device; the rest is money.
+  const tradeInAmount = tradeIn ? Math.min(tradeIn.price, goodsTotal) : 0;
+  const baseTotal = Math.max(0, goodsTotal - tradeInAmount);
   const plan = installmentOn ? installmentMath(baseTotal, installment) : null;
   const total = plan ? plan.total : baseTotal;
   const change = paymentMethod === "CASH" && cashGiven !== "" ? Number(cashGiven) - total : null;
@@ -680,12 +688,14 @@ export default function Pos() {
         prescriptionConfirmed: needsPrescription,
         bonusUsed: appliedBonus,
         reservationId: reservation?.id ?? null,
+        tradeIn: tradeIn?.payload ?? null,
       });
       setLastSale(sale);
       setCart([]);
       setDiscount(0);
       setSurcharge(0);
       setSurchargeNote("");
+      setTradeIn(null);
       if (installmentOn) saveInstallmentDefaults(installment);
       setInstallmentOn(false);
       setInstallment(loadInstallmentDefaults());
@@ -1033,6 +1043,24 @@ export default function Pos() {
               </div>
             </div>
           )}
+          {cart.length > 0 &&
+            (tradeIn ? (
+              <div className="pos-summary-row pos-trade-in" style={{ alignItems: "center" }}>
+                <button type="button" className="pos-trade-in-label" onClick={() => setTradeInOpen(true)}>
+                  <Repeat2 size={14} /> {t("tradeIn.short", { name: tradeIn.label })}
+                </button>
+                <div className="row gap-1">
+                  <span className="mono-num">−{formatMoney(tradeInAmount)}</span>
+                  <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setTradeIn(null)} aria-label={t("common.delete")}>
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="btn btn-ghost btn-sm pos-trade-in-add" onClick={() => setTradeInOpen(true)}>
+                <Repeat2 size={14} /> {t("tradeIn.add")}
+              </button>
+            ))}
           <div className="pos-summary-total">
             <span>{t("pos.summary.total")}</span>
             <span className="mono-num">{formatMoney(total)}</span>
@@ -1174,6 +1202,19 @@ export default function Pos() {
         onCancel={() => setPrescriptionAsk(false)}
       />
 
+      <TradeInModal
+        open={tradeInOpen}
+        onClose={() => setTradeInOpen(false)}
+        initial={tradeIn}
+        maxPrice={goodsTotal}
+        trackSerials={!!business?.trackSerials}
+        locationId={locationId || undefined}
+        onSave={(draft) => {
+          setTradeIn(draft);
+          setTradeInOpen(false);
+        }}
+      />
+
       <Modal open={!!kitFor} onClose={() => setKitFor(null)}>
         {kitFor && (
           <div className="stack gap-4">
@@ -1208,8 +1249,13 @@ export default function Pos() {
               <p className="card-subtitle">{t("pos.saleNumber", { number: lastSale.number ?? "—" })}</p>
             </div>
             <div className="mono-num" style={{ fontSize: "var(--font-size-3xl)", fontWeight: 800 }}>
-              {formatMoney(lastSale.total)}
+              {formatMoney(lastSale.paid ?? lastSale.total)}
             </div>
+            {lastSale.tradeIn && (
+              <div className="text-muted">
+                {t("tradeIn.doneHint", { amount: formatMoney(lastSale.tradeIn.amount), name: lastSale.tradeIn.productName ?? "" })}
+              </div>
+            )}
             {lastSale.installment && (
               <div className="text-muted">
                 {t("pos.installment.done", {

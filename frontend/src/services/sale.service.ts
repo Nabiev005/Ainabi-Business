@@ -1,3 +1,4 @@
+import type { SerialUnitDetails } from "../types";
 import { api } from "./api";
 import type { Paginated, PaymentMethod, SaleDetail, SaleListItem, SerialLookupResult } from "../types";
 
@@ -9,6 +10,16 @@ export interface SaleItemPayload {
   packageId?: string | null;
   /** Kit line: index in `items` of the main item it goes free with. */
   kitOf?: number | null;
+}
+
+/** The customer's old device as part payment: a product picked, or a new one by name. */
+export interface TradeInPayload extends SerialUnitDetails {
+  productId?: string | null;
+  name?: string | null;
+  salePrice?: number | null;
+  price: number;
+  serial?: string | null;
+  photos: string[];
 }
 
 export interface CreateSalePayload {
@@ -26,6 +37,7 @@ export interface CreateSalePayload {
   /** Added on top: assembly, setup, a service. */
   surcharge?: number;
   surchargeNote?: string | null;
+  tradeIn?: TradeInPayload | null;
   /** Installment sale (рассрочка); paymentMethod must be DEBT. */
   installment?: { months: number; ratePercent: number; downPayment: number; downPaymentMethod: "CASH" | "CARD" | "QR" } | null;
 }

@@ -409,6 +409,10 @@ export interface SaleDetail {
   /** Added on top at the till (assembly, a service...), already in total. */
   surcharge: number;
   surchargeNote: string | null;
+  /** Part of `total` paid with the customer's old device. */
+  tradeIn?: { amount: number; productId: string | null; productName: string | null; serial: string | null } | null;
+  /** Money received or owed: total less the trade-in. */
+  paid?: number;
   /** Installment sale (рассрочка): markup is already in total. */
   installment: { months: number; ratePercent: number; markup: number; downPayment: number; monthly: number; firstDueDate: string | null } | null;
   paymentMethod: PaymentMethod;

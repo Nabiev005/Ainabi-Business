@@ -3290,5 +3290,22 @@
     "thanks": "Саламатсызбы, {{name}}! Бизге {{count}} кардар алып келгениңиз үчүн чоң рахмат! Сизди дайыма күтөбүз — {{shop}}.",
     "referredBy": "Сунуштаган",
     "brought": "Алып келгени: {{count}} кардар"
+  },
+  "tradeIn": {
+    "add": "Trade-in (эски аппарат менен төлөө)",
+    "title": "Trade-in",
+    "subtitle": "Кардардын эски аппараты сатуунун бир бөлүгүн төлөйт жана складга Б/у болуп кирет.",
+    "name": "Аппарат",
+    "namePlaceholder": "Мис.: iPhone 11 128GB (Б/у)",
+    "pickExisting": "Же бар товарга кошуу",
+    "price": "Биз берген баа, сом",
+    "salePrice": "Кайра сатуу баасы, сом",
+    "serial": "Сериялык номер / IMEI",
+    "tooMuch": "Сатуунун суммасынан ({{max}}) ашпашы керек",
+    "apply": "Кошуу: −{{amount}}",
+    "short": "Trade-in: {{name}}",
+    "receiptLine": "Trade-in: {{name}}{{serial}}",
+    "paid": "Акча менен төлөндү",
+    "doneHint": "Мындан {{amount}} — {{name}} (trade-in)"
   }
 }
