@@ -14,6 +14,7 @@ export type Permission =
   | "returns.view"
   | "stock.stale"
   | "discounts.unlimited"
+  | "sales.kit"
   | "prices.wholesale"
   | "shifts.use"
   | "shifts.viewAll"

@@ -71,8 +71,22 @@ export async function createSale(
   let subtotal = 0;
   let costTotal = 0;
 
+  // Kit lines ("Комплект"): free accessories hung on a main line of this sale.
+  const hasKit = input.items.some((i) => i.kitOf != null);
+  if (hasKit && !hasPermission(role, "sales.kit")) {
+    throw ApiError.forbidden("Комплект кошууга укугуңуз жок.");
+  }
+  input.items.forEach((item, index) => {
+    if (item.kitOf == null) return;
+    const main = input.items[item.kitOf];
+    if (item.kitOf === index || !main || main.kitOf != null) {
+      throw ApiError.badRequest("Комплект туура эмес товарга байланган.");
+    }
+  });
+
   const lines = input.items.map((item) => {
     const product = productMap.get(item.productId)!;
+    const isKit = item.kitOf != null;
     const pkg = item.packageId ? product.packages.find((p) => p.id === item.packageId) : null;
     if (item.packageId && !pkg) throw ApiError.badRequest("Таңгак табылган жок.");
 
@@ -94,11 +108,14 @@ export async function createSale(
       agreedPrices?.get(product.id) ??
       (wholesale && product.wholesalePrice !== null ? toNumber(product.wholesalePrice) : toNumber(product.salePrice));
     // Price of one *sold* unit (a package, or one base unit).
-    const price = pkg
-      ? !wholesale && pkg.salePrice !== null
-        ? toNumber(pkg.salePrice)
-        : round2(unitPrice * factor)
-      : unitPrice;
+    // A kit accessory goes out free; its cost still counts below.
+    const price = isKit
+      ? 0
+      : pkg
+        ? !wholesale && pkg.salePrice !== null
+          ? toNumber(pkg.salePrice)
+          : round2(unitPrice * factor)
+        : unitPrice;
     const costPrice = toNumber(product.purchasePrice);
     const total = round2(price * item.quantity);
     const lineCost = round2(costPrice * baseQuantity);
@@ -108,6 +125,7 @@ export async function createSale(
     return {
       product,
       baseQuantity,
+      kitOf: item.kitOf ?? null,
       data: {
         productId: product.id,
         quantity: baseQuantity,
@@ -222,10 +240,19 @@ export async function createSale(
           installmentRate: installment?.rate ?? null,
           installmentMarkup: installment?.markup ?? 0,
           downPayment: installment?.downPayment ?? 0,
-          items: { create: lines.map((l) => l.data) },
         },
-        include: { items: { include: { product: true } }, customer: true },
       });
+
+      // Main lines first, so each kit line can point at its main line's id.
+      const itemIds: string[] = [];
+      for (const [index, line] of lines.entries()) {
+        if (line.kitOf !== null) continue;
+        itemIds[index] = (await tx.saleItem.create({ data: { ...line.data, saleId: sale.id } })).id;
+      }
+      for (const line of lines) {
+        if (line.kitOf === null) continue;
+        await tx.saleItem.create({ data: { ...line.data, saleId: sale.id, kitParentId: itemIds[line.kitOf] } });
+      }
 
       if (input.reservationId) await tx.reservation.update({ where: { id: input.reservationId }, data: { saleId: sale.id } });
 
@@ -438,6 +465,7 @@ export async function getSale(businessId: string, id: string) {
         serialNumbers: i.serialNumbers,
         returnedSerials: i.serialNumbers.filter((s) => returnedSerials.has(s)),
         warrantyUntil: i.warrantyUntil,
+        kitParentId: i.kitParentId,
       };
     }),
     returns: sale.returns.map((r) => ({

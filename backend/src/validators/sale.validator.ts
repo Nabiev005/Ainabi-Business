@@ -8,6 +8,8 @@ export const saleItemSchema = z.object({
   // One IMEI / serial number per unit, for products with requiresSerial.
   serialNumbers: z.array(z.string().trim().min(1).max(64)).max(500).optional(),
   packageId: z.string().optional().nullable(),
+  // Kit line: index (in `items`) of the main item this accessory goes free with.
+  kitOf: z.coerce.number().int().nonnegative().optional().nullable(),
 });
 
 export const createSaleSchema = z
