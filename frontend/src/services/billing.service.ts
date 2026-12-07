@@ -168,6 +168,12 @@ export async function recordPayment(
 }
 
 /** Platform admin: end a business's subscription now (read-only until it pays). */
+/** Deletes the business with all its data and logins — irreversible. */
+export async function deleteBusiness(businessId: string, confirmName: string): Promise<{ deletedUsers: number }> {
+  const { data } = await api.delete<{ deletedUsers: number }>(`/platform/businesses/${businessId}`, { data: { confirmName } });
+  return data;
+}
+
 export async function blockBusiness(businessId: string): Promise<SubscriptionInfo> {
   const { data } = await api.post<SubscriptionInfo>(`/platform/businesses/${businessId}/block`);
   return data;

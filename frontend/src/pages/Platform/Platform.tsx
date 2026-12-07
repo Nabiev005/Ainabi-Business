@@ -39,6 +39,26 @@ export default function Platform() {
   const [saving, setSaving] = useState(false);
   // One-click actions: renew the current plan for a month, or stop the business now.
   const [quick, setQuick] = useState<{ kind: "renew" | "block" | "free" | "unfree"; business: PlatformBusiness } | null>(null);
+  // Deleting an account: the admin types its name to confirm.
+  const [removing, setRemoving] = useState<PlatformBusiness | null>(null);
+  const [removeName, setRemoveName] = useState("");
+  const [removeBusy, setRemoveBusy] = useState(false);
+
+  async function removeAccount() {
+    if (!removing) return;
+    setRemoveBusy(true);
+    try {
+      await billingService.deleteBusiness(removing.id, removeName);
+      showToast({ variant: "success", title: t("platform.deleted", { name: removing.name }) });
+      setRemoving(null);
+      load();
+      loadPayments();
+    } catch (error) {
+      showToast({ variant: "error", title: t("common.deleteFailed"), message: extractErrorMessage(error) });
+    } finally {
+      setRemoveBusy(false);
+    }
+  }
 
   const load = useCallback(() => {
     setRows(null);
@@ -300,6 +320,15 @@ export default function Platform() {
                         </button>
                       </div>
                       )}
+                      <button
+                        className="btn btn-ghost btn-sm platform-delete-btn"
+                        onClick={() => {
+                          setRemoveName("");
+                          setRemoving(b);
+                        }}
+                      >
+                        {t("platform.deleteAccount")}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -310,6 +339,34 @@ export default function Platform() {
       </div>
 
       )}
+      <Modal open={!!removing} onClose={() => !removeBusy && setRemoving(null)}>
+        {removing && (
+          <div className="stack gap-4">
+            <div>
+              <h3 className="card-title">{t("platform.deleteTitle", { name: removing.name })}</h3>
+              <p className="card-subtitle">{removing.ownerEmail}</p>
+            </div>
+            <div className="platform-delete-warning">{t("platform.deleteText")}</div>
+            <label className="field">
+              <span className="field-label">{t("platform.deleteConfirmLabel", { name: removing.name })}</span>
+              <input className="input" value={removeName} onChange={(e) => setRemoveName(e.target.value)} autoComplete="off" />
+            </label>
+            <div className="row gap-2" style={{ justifyContent: "flex-end" }}>
+              <button className="btn btn-ghost" disabled={removeBusy} onClick={() => setRemoving(null)}>
+                {t("common.cancel")}
+              </button>
+              <button
+                className="btn btn-danger"
+                disabled={removeBusy || removeName.trim() !== removing.name.trim()}
+                onClick={removeAccount}
+              >
+                {t("platform.deleteAccount")}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       <ConfirmDialog
         open={!!quick}
         danger={quick?.kind === "block"}
