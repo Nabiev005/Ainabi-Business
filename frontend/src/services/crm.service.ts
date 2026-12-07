@@ -214,3 +214,36 @@ export async function saveSettings(settings: CrmSettings) {
   const { data } = await api.put<CrmSettings>("/crm/settings", settings);
   return data;
 }
+
+// ---------- opportunities ----------
+
+export type HolidayKey = "NEW_YEAR" | "DEFENDERS" | "WOMEN" | "NOORUZ" | "OROZO_AIT" | "KURMAN_AIT" | "SCHOOL";
+
+export interface HolidayPrep {
+  holiday: { key: HolidayKey; date: string; inDays: number; lastYear: string | null } | null;
+  /** Bought in the two weeks before it last year. */
+  customers: { id: string; name: string; phone: string | null; spent: number }[];
+  products: { productId: string; name: string; soldLastYear: number; inStock: number; shortBy: number }[];
+}
+
+export interface WarrantyEndingItem {
+  saleItemId: string;
+  customerId: string;
+  customerName: string;
+  phone: string | null;
+  productName: string;
+  serialNumbers: string[];
+  soldAt: string;
+  warrantyUntil: string;
+  inDays: number;
+}
+
+export async function getHolidayPrep() {
+  const { data } = await api.get<HolidayPrep>("/crm/holiday");
+  return data;
+}
+
+export async function getWarrantyEnding() {
+  const { data } = await api.get<WarrantyEndingItem[]>("/crm/warranty-ending");
+  return data;
+}

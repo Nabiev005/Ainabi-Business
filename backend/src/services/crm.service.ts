@@ -13,6 +13,8 @@ import { dayKey } from "../utils/dateRange";
 import { ActivityInput, CreateLeadInput, CrmProfileInput, SegmentQuery } from "../validators/crm.validator";
 import { crmConfig, crmSettingsSchema, CrmSettings, SellerAction } from "../config/crmSettings";
 import { hasPermission, Role } from "../config/permissions";
+import { nextHoliday } from "./holidays";
+import { daysBetween } from "./installments";
 
 const DAY = 86_400_000;
 
@@ -524,4 +526,77 @@ export async function brief(businessId: string, customerId: string, now = new Da
     followUp: followUp ? { text: followUp.text, dueAt: followUp.dueAt } : null,
     leads: leads.map(toLead),
   };
+}
+
+// ---------- opportunities: holidays, warranties ----------
+
+/** Local midnight of a "YYYY-MM-DD" day, shifted by `days`. */
+function dayStart(day: string, days = 0) {
+  const d = new Date(`${day}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+/**
+ * The next gift holiday: who bought in the two weeks before it last year
+ * (to invite them back) and what sold then that stock may not cover now.
+ */
+export async function holidayPrep(businessId: string, now = new Date()) {
+  const holiday = nextHoliday(dayKey(now));
+  if (!holiday?.lastYear) return { holiday, customers: [], products: [] };
+  const window = { gte: dayStart(holiday.lastYear, -14), lt: dayStart(holiday.lastYear, 1) };
+  const where = { businessId, status: "COMPLETED" as const, createdAt: window };
+
+  const [byCustomer, byProduct] = await Promise.all([
+    prisma.sale.groupBy({ by: ["customerId"], where: { ...where, customerId: { not: null } }, _sum: { total: true } }),
+    prisma.saleItem.groupBy({ by: ["productId"], where: { sale: where }, _sum: { quantity: true }, orderBy: { _sum: { quantity: "desc" } }, take: 8 }),
+  ]);
+  const [people, goods] = await Promise.all([
+    prisma.customer.findMany({ where: { businessId, id: { in: byCustomer.map((c) => c.customerId!) } }, select: { id: true, name: true, phone: true } }),
+    prisma.product.findMany({ where: { businessId, id: { in: byProduct.map((p) => p.productId) } }, select: { id: true, name: true, quantity: true } }),
+  ]);
+  const person = new Map(people.map((c) => [c.id, c]));
+  const good = new Map(goods.map((p) => [p.id, p]));
+
+  return {
+    holiday,
+    customers: byCustomer
+      .filter((c) => person.has(c.customerId!))
+      .map((c) => ({ ...person.get(c.customerId!)!, spent: toNumber(c._sum.total ?? 0) }))
+      .sort((a, b) => b.spent - a.spent),
+    products: byProduct
+      .filter((p) => good.has(p.productId))
+      .map((p) => {
+        const sold = toNumber(p._sum.quantity ?? 0);
+        const inStock = toNumber(good.get(p.productId)!.quantity);
+        return { productId: p.productId, name: good.get(p.productId)!.name, soldLastYear: sold, inStock, shortBy: Math.max(0, sold - inStock) };
+      }),
+  };
+}
+
+/** Sold items whose warranty ends within `days` — a reason to call the buyer back. */
+export async function warrantyEnding(businessId: string, now = new Date(), days = 30) {
+  const today = dayKey(now);
+  const items = await prisma.saleItem.findMany({
+    where: {
+      sale: { businessId, status: "COMPLETED", customerId: { not: null } },
+      warrantyUntil: { gte: dayStart(today), lt: dayStart(today, days + 1) },
+    },
+    include: { product: { select: { name: true } }, sale: { select: { createdAt: true, customer: { select: { id: true, name: true, phone: true } } } } },
+    orderBy: { warrantyUntil: "asc" },
+    take: 200,
+  });
+  return items
+    .filter((i) => toNumber(i.returnedQuantity) < toNumber(i.quantity))
+    .map((i) => ({
+      saleItemId: i.id,
+      customerId: i.sale.customer!.id,
+      customerName: i.sale.customer!.name,
+      phone: i.sale.customer!.phone,
+      productName: i.product.name,
+      serialNumbers: i.serialNumbers,
+      soldAt: i.sale.createdAt,
+      warrantyUntil: i.warrantyUntil!,
+      inDays: daysBetween(today, dayKey(i.warrantyUntil!)),
+    }));
 }
