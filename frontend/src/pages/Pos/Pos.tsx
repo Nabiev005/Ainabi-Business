@@ -847,7 +847,8 @@ export default function Pos() {
                           <Plus size={12} /> {t("pos.kit.add")}
                         </button>
                       )}
-                      {line.product.packages.length > 0 && !line.product.requiresSerial && (
+                      {/* Not on kit lines: a new package key would let a scan of the same product land in the free line. */}
+                      {line.product.packages.length > 0 && !line.product.requiresSerial && !line.kitOf && (
                         <select
                           className="pos-unit-select"
                           value={line.packageId ?? ""}
