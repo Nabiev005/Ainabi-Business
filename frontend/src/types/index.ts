@@ -240,12 +240,27 @@ export interface VariantGroup {
   variants: Product[];
 }
 
-export interface ProductSerialUnit {
+export type UnitCondition = "NEW" | "OPEN_BOX" | "USED";
+
+/** A unit's own state — used goods differ unit to unit. */
+export interface SerialUnitDetails {
+  condition: UnitCondition | null;
+  batteryHealth: number | null;
+  ssdHealth: number | null;
+  defects: string | null;
+}
+
+export interface ProductSerialUnit extends SerialUnitDetails {
   id: string;
   serial: string;
   status: "IN_STOCK" | "SOLD";
   createdAt: string;
   soldAt: string | null;
+  photoCount: number;
+}
+
+export interface SerialUnitWithPhotos extends Omit<ProductSerialUnit, "photoCount"> {
+  photos: string[];
 }
 
 export interface ProductBatch {

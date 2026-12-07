@@ -1,0 +1,112 @@
+.unit-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.unit-condition {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.unit-condition button {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.unit-condition button.active {
+  border-color: var(--color-primary-600);
+  background: var(--color-primary-50);
+  color: var(--color-primary-600);
+}
+.unit-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.unit-photo {
+  position: relative;
+}
+.unit-photo img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+.unit-photo button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-danger-text);
+  color: #fff;
+  cursor: pointer;
+}
+.unit-photo-add {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 64px;
+  height: 64px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+/* Product form: one card per unit (serial + its condition). */
+.unit-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.unit-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.unit-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.unit-row-head .unit-n {
+  min-width: 22px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+.unit-summary {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+.chip-link:hover {
+  color: var(--color-primary-600);
+}
+/* Till: the state of the unit whose serial was typed / scanned. */
+.pos-unit-info {
+  margin: -2px 0 4px 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-warning-text);
+}
+.pos-unit-info.is-new {
+  color: var(--color-success-text);
+}

@@ -928,6 +928,27 @@
     }
   },
   "products": {
+    "unitState": {
+      "condition": {
+        "NEW": "Жаңы",
+        "OPEN_BOX": "Open box",
+        "USED": "Б/у"
+      },
+      "battery": "Батареянын абалы, %",
+      "batteryShort": "Батарея {{value}}%",
+      "ssd": "SSD ден соолугу, %",
+      "ssdShort": "SSD {{value}}%",
+      "defects": "Дефекттер",
+      "defectsPlaceholder": "Мис.: капкагында сызык, бир баскыч иштебейт",
+      "addPhoto": "Сүрөт",
+      "photoAlt": "Дефекттин сүрөтү {{n}}",
+      "maxPhotos": "Эң көп {{count}} сүрөт",
+      "applyAll": "Баарына:",
+      "serialPlaceholder": "{{n}}-даананын сериялык номери / IMEI",
+      "addUnit": "Даана кошуу",
+      "rowsHint": "Ар бир даана үчүн өз номери. Санын көбөйтсөңүз, жаңы саптар өзү чыгат.",
+      "open": "Даананын абалын көрүү"
+    },
     "title": "Товарлар",
     "subtitle": "Дүкөнүңүздөгү бардык товарларды башкарыңыз",
     "add": "Товар кошуу",

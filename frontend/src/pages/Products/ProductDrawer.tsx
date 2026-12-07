@@ -4,14 +4,15 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
-import { Image as ImageIcon, Link2, Loader2, Trash2, Upload } from "lucide-react";
+import { Image as ImageIcon, Link2, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
 import { Drawer } from "../../components/ui/Drawer";
 import type { AttributeValue, Category, Product, ProductFieldDef, ProductPackage, ProductUnit } from "../../types";
 import { useAuth } from "../../hooks/useAuth";
 import { formatMoney } from "../../utils/format";
 import { generateBarcodeFromSku } from "../../utils/barcode";
 import { resizeImageToDataUrl } from "../../utils/image";
-import { findDuplicateSerial, parseSerials } from "../../utils/serials";
+import { findDuplicateSerial } from "../../utils/serials";
+import { emptyUnit, SerialUnitFields, UNIT_CONDITIONS, unitPayload, type UnitDraft } from "../../components/SerialUnitFields";
 import { CameraButton, CameraScanner } from "../../components/CameraScanner";
 import { useToast } from "../../hooks/useToast";
 import { AnalogsSection, BatchesSection, PackagesEditor, SerialsSection } from "./ProductExtras";
@@ -20,6 +21,8 @@ import "./Products.css";
 // A generous cap on the *original* file — it gets resized/compressed well
 // below this before ever touching the imageUrl field or the network.
 const MAX_IMAGE_FILE_BYTES = 12 * 1024 * 1024;
+/** Cards for serials are drawn per unit; past this, add them on the product later. */
+const MAX_UNIT_ROWS = 100;
 
 interface ProductDrawerProps {
   open: boolean;
@@ -52,6 +55,8 @@ export interface ProductFormValues {
   attributes?: Record<string, AttributeValue | null>;
   requiresSerial?: boolean;
   serialNumbers?: string[];
+  /** Units with their own condition (new / open box / used + details). */
+  serialUnits?: ({ serial: string } & ReturnType<typeof unitPayload>)[];
   warrantyMonths?: number | null;
   prescriptionRequired?: boolean;
   scaleCode?: string | null;
@@ -119,8 +124,8 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
   const [inUsd, setInUsd] = useState(false);
   const [usdRate, setUsdRate] = useState<{ rate: number; step: number } | null>(null);
   const [packages, setPackages] = useState<ProductPackage[]>([]);
-  /** One serial / IMEI per line. */
-  const [serialsText, setSerialsText] = useState("");
+  /** One card per unit: its serial / IMEI and condition. */
+  const [units, setUnits] = useState<UnitDraft[]>([]);
   /** Which field the camera fills. */
   const [camera, setCamera] = useState<"barcode" | "serials" | null>(null);
   const { session } = useAuth();
@@ -196,14 +201,11 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
   // while the user hasn't typed their own — never touches a barcode that
   // was already there (typed by hand, or loaded from an existing product).
   const lastAutoBarcode = useRef<string | undefined>(undefined);
-  // Same idea for the initial stock we fill in from the number of serials.
-  const lastAutoQuantity = useRef(0);
 
   useEffect(() => {
     if (open) {
       lastAutoBarcode.current = undefined;
-      lastAutoQuantity.current = 0;
-      setSerialsText("");
+      setUnits([]);
       // A previously-uploaded image is stored as a data: URL, which isn't
       // something a person would want to see/edit as text — only reveal the
       // manual-URL field by default when the existing value is a real link.
@@ -263,19 +265,42 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
 
   // Units received through a document get their serials in that document.
   const showSerials = trackSerials && !hideInitialStock;
-  const serials = showSerials ? parseSerials(serialsText) : [];
+  // Units are drawn only for goods that need a serial (not for bags, cables...).
+  const serialOn = !!watch("requiresSerial");
+  const filledUnits = showSerials && serialOn ? units.filter((u) => u.serial.trim()) : [];
+  const serials = filledUnits.map((u) => u.serial.trim());
   const duplicateSerial = findDuplicateSerial(serials);
 
-  function handleSerialsChange(text: string) {
-    setSerialsText(text);
-    const count = parseSerials(text).length;
-    // Registered units are always asked for at the POS.
-    if (count > 0) setValue("requiresSerial", true, { shouldDirty: true });
-    // New product: one serial = one unit, unless the stock was typed by hand.
-    if (!product && Number(quantityValue || 0) === lastAutoQuantity.current) {
-      lastAutoQuantity.current = count;
-      setValue("quantity", count, { shouldDirty: true });
+  // New product: one card per unit of the initial stock — 2 pieces, 2 serials.
+  const stockTyped = watch("quantity");
+  const unitCount = !product && showSerials && serialOn ? Math.min(MAX_UNIT_ROWS, Math.max(0, Math.floor(Number(stockTyped) || 0))) : null;
+  useEffect(() => {
+    if (unitCount === null) {
+      if (!product) setUnits([]);
+      return;
     }
+    setUnits((prev) => {
+      if (prev.length === unitCount) return prev;
+      if (prev.length > unitCount) return prev.slice(0, unitCount);
+      // New cards take the condition of the last one (a batch is usually alike).
+      const condition = prev[prev.length - 1]?.condition ?? "";
+      return [...prev, ...Array.from({ length: unitCount - prev.length }, () => emptyUnit(condition))];
+    });
+  }, [unitCount]);
+
+  function setUnit(index: number, next: UnitDraft) {
+    setUnits((prev) => prev.map((u, i) => (i === index ? next : u)));
+  }
+
+  /** A scanned / added unit: the first card without a serial, else a new card. */
+  function addUnitSerial(serial: string) {
+    const free = units.findIndex((u) => !u.serial.trim());
+    if (free !== -1) {
+      setUnit(free, { ...units[free], serial });
+      return;
+    }
+    setUnits([...units, { ...emptyUnit(units[units.length - 1]?.condition ?? ""), serial }]);
+    if (!product) setValue("quantity", units.length + 1, { shouldDirty: true });
   }
 
   const submit = handleSubmit((values) => {
@@ -300,7 +325,7 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
       quantity: hideInitialStock ? 0 : values.quantity,
       attributes: normalizeAttributes(productFields, values.attributes),
       requiresSerial: trackSerials ? !!values.requiresSerial || serials.length > 0 : false,
-      serialNumbers: serials.length > 0 ? serials : undefined,
+      serialUnits: filledUnits.length > 0 ? filledUnits.map((u) => ({ serial: u.serial.trim(), ...unitPayload(u) })) : undefined,
       warrantyMonths: trackWarranty ? (values.warrantyMonths ?? null) : null,
       prescriptionRequired: checkPrescription ? !!values.prescriptionRequired : false,
       scaleCode: weightBarcodes ? values.scaleCode || null : null,
@@ -387,7 +412,7 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
         onClose={() => setCamera(null)}
         onDetected={(code) => {
           if (camera === "barcode") setValue("barcode", code, { shouldDirty: true });
-          else handleSerialsChange(serialsText.trim() ? `${serialsText.trimEnd()}\n${code}` : code);
+          else addUnitSerial(code);
         }}
       />
       <form className="stack gap-4" onSubmit={submit}>
@@ -439,7 +464,7 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
           </div>
         </div>
 
-        {showSerials && (
+        {showSerials && serialOn && (
           <div className="field">
             <div className="row gap-2">
               <label className="field-label spacer" htmlFor="product-serials">
@@ -447,22 +472,52 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
               </label>
               <CameraButton onClick={() => setCamera("serials")} />
             </div>
-            <textarea
-              id="product-serials"
-              className={`textarea product-serials-input ${duplicateSerial ? "has-error" : ""}`}
-              rows={Math.min(Math.max(serialsText.split("\n").length, 2), 8)}
-              placeholder={t("products.drawer.serialsPlaceholder")}
-              value={serialsText}
-              onChange={(e) => handleSerialsChange(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
+            {units.length > 1 && (
+              <div className="row gap-2 unit-summary">
+                <span>{t("products.unitState.applyAll")}</span>
+                {UNIT_CONDITIONS.map((c) => (
+                  <button key={c} type="button" className="btn btn-ghost btn-sm" onClick={() => setUnits((prev) => prev.map((u) => ({ ...u, condition: c })))}>
+                    {t(`products.unitState.condition.${c}`)}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="unit-rows">
+              {units.map((unit, index) => (
+                <div key={index} className="unit-row">
+                  <div className="unit-row-head">
+                    <span className="unit-n">{index + 1}</span>
+                    <input
+                      id={index === 0 ? "product-serials" : undefined}
+                      className={`input mono-num ${duplicateSerial && unit.serial.trim().toUpperCase() === duplicateSerial.toUpperCase() ? "has-error" : ""}`}
+                      placeholder={t("products.unitState.serialPlaceholder", { n: index + 1 })}
+                      value={unit.serial}
+                      onChange={(e) => setUnit(index, { ...unit, serial: e.target.value })}
+                      autoComplete="off"
+                      spellCheck={false}
+                      style={{ flex: 1 }}
+                    />
+                    {product && (
+                      <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => setUnits(units.filter((_, i) => i !== index))} aria-label={t("common.delete")}>
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <SerialUnitFields value={unit} onChange={(next) => setUnit(index, next)} />
+                </div>
+              ))}
+            </div>
+            {product && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setUnits([...units, emptyUnit(units[units.length - 1]?.condition ?? "")])}>
+                <Plus size={14} /> {t("products.unitState.addUnit")}
+              </button>
+            )}
             {duplicateSerial ? (
               <span className="field-error">{t("products.drawer.serialDuplicate", { serial: duplicateSerial })}</span>
             ) : (
               <span className="field-hint">
                 {serials.length > 0 && `${t("products.drawer.serialsTotal", { total: serials.length })} `}
-                {t("products.drawer.serialsHint")}
+                {product ? t("products.drawer.serialsHint") : t("products.unitState.rowsHint")}
               </span>
             )}
           </div>

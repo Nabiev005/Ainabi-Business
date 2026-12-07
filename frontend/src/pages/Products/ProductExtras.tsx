@@ -4,6 +4,8 @@ import { Link2, Package, Plus, Trash2, X } from "lucide-react";
 import { ProductSearchBox } from "../../components/ProductSearchBox";
 import { Badge } from "../../components/ui/Badge";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { Modal } from "../../components/ui/Modal";
+import { emptyUnit, SerialUnitFields, unitPayload, unitSummary, type UnitDraft } from "../../components/SerialUnitFields";
 import { useToast } from "../../hooks/useToast";
 import * as productService from "../../services/product.service";
 import { extractErrorMessage } from "../../services/api";
@@ -169,10 +171,48 @@ export function SerialsSection({ productId }: { productId: string }) {
   const [serials, setSerials] = useState<ProductSerialUnit[] | null>(null);
   const [target, setTarget] = useState<ProductSerialUnit | null>(null);
   const [deleting, setDeleting] = useState(false);
+  /** The unit open for viewing / editing its condition. */
+  const [editing, setEditing] = useState<{ unit: ProductSerialUnit; draft: UnitDraft | null } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     productService.listSerials(productId, "IN_STOCK").then(setSerials).catch(() => setSerials([]));
   }, [productId]);
+
+  async function openUnit(unit: ProductSerialUnit) {
+    setEditing({ unit, draft: null });
+    try {
+      const full = await productService.getSerial(productId, unit.id);
+      setEditing({
+        unit,
+        draft: {
+          ...emptyUnit(full.condition ?? ""),
+          serial: full.serial,
+          batteryHealth: full.batteryHealth?.toString() ?? "",
+          ssdHealth: full.ssdHealth?.toString() ?? "",
+          defects: full.defects ?? "",
+          photos: full.photos,
+        },
+      });
+    } catch (error) {
+      setEditing(null);
+      showToast({ variant: "error", title: t("common.loadFailed"), message: extractErrorMessage(error) });
+    }
+  }
+
+  async function saveUnit() {
+    if (!editing?.draft) return;
+    setSaving(true);
+    try {
+      const saved = await productService.updateSerial(productId, editing.unit.id, unitPayload(editing.draft));
+      setSerials((prev) => (prev ?? []).map((s) => (s.id === saved.id ? { ...s, ...saved, photoCount: saved.photos.length } : s)));
+      setEditing(null);
+    } catch (error) {
+      showToast({ variant: "error", title: t("common.saveFailed"), message: extractErrorMessage(error) });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function remove() {
     if (!target) return;
@@ -195,13 +235,36 @@ export function SerialsSection({ productId }: { productId: string }) {
       <div className="chip-list">
         {serials.map((s) => (
           <span key={s.id} className="chip mono-num">
-            {s.serial}
+            <button type="button" className="chip-link" onClick={() => openUnit(s)} title={t("products.unitState.open")}>
+              {s.serial}
+              {s.condition && <span className="unit-summary"> · {unitSummary(t, s)}</span>}
+            </button>
             <button type="button" onClick={() => setTarget(s)} aria-label={t("common.delete")}>
               <X size={12} />
             </button>
           </span>
         ))}
       </div>
+      <Modal open={!!editing} onClose={() => setEditing(null)}>
+        {editing && (
+          <div className="stack gap-4">
+            <h3 className="card-title mono-num">{editing.unit.serial}</h3>
+            {editing.draft ? (
+              <SerialUnitFields value={editing.draft} onChange={(draft) => setEditing({ ...editing, draft })} />
+            ) : (
+              <span className="text-muted">{t("common.loading")}</span>
+            )}
+            <div className="row gap-2" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>
+                {t("common.cancel")}
+              </button>
+              <button type="button" className="btn btn-primary" disabled={!editing.draft || saving} onClick={saveUnit}>
+                {t("common.save")}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <ConfirmDialog
         open={!!target}
         danger

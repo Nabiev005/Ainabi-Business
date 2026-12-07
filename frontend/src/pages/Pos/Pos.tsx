@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -52,7 +52,8 @@ import { formatMoney, formatNumber, unitLabel } from "../../utils/format";
 import { buildPaymentQrText, generateQrDataUrl } from "../../utils/qr";
 import { attributeChips } from "../../utils/attributes";
 import { hasWarranty, printSaleReceipt, printWarrantyCard } from "../../utils/documents";
-import type { Category, Customer, PaymentMethod, Product, SaleDetail } from "../../types";
+import type { Category, Customer, PaymentMethod, Product, ProductSerialUnit, SaleDetail } from "../../types";
+import { unitSummary } from "../../components/SerialUnitFields";
 import { CustomerBriefCard } from "./CustomerBriefCard";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
@@ -230,9 +231,11 @@ function QrPaymentPanel({ businessName, qrPaymentInfo, amount }: { businessName:
 
 /** One IMEI box per unit; Enter jumps to the next box (handheld scanners
  * "type" the code and press Enter). In-stock serials are suggested. */
-function SerialInputs({ line, suggestions, onChange }: { line: CartLine; suggestions: string[]; onChange: (index: number, value: string) => void }) {
+function SerialInputs({ line, units, onChange }: { line: CartLine; units: ProductSerialUnit[]; onChange: (index: number, value: string) => void }) {
   const { t } = useTranslation();
   const listId = `serials-${line.product.id}`;
+  const suggestions = units.map((u) => u.serial);
+  const unitOf = (serial: string | undefined) => (serial ? units.find((u) => u.serial === serial.trim().toUpperCase()) : undefined);
   return (
     <div className="pos-serials">
       {suggestions.length > 0 && (
@@ -242,9 +245,11 @@ function SerialInputs({ line, suggestions, onChange }: { line: CartLine; suggest
           ))}
         </datalist>
       )}
-      {Array.from({ length: line.quantity }, (_, index) => (
+      {Array.from({ length: line.quantity }, (_, index) => {
+        const unit = unitOf(line.serials[index]);
+        return (
+        <Fragment key={index}>
         <input
-          key={index}
           className={`input pos-serial-input ${line.serials[index]?.trim() ? "" : "is-empty"}`}
           data-serial={`${line.key}-${index}`}
           list={suggestions.length > 0 ? listId : undefined}
@@ -257,7 +262,16 @@ function SerialInputs({ line, suggestions, onChange }: { line: CartLine; suggest
             document.querySelector<HTMLInputElement>(`[data-serial="${line.key}-${index + 1}"]`)?.focus();
           }}
         />
-      ))}
+        {unit?.condition && (
+          // What the buyer gets: condition, battery, SSD and defects of this very unit.
+          <div className={`pos-unit-info ${unit.condition === "NEW" ? "is-new" : ""}`}>
+            {unitSummary(t, unit)}
+            {unit.defects ? ` · ${unit.defects}` : ""}
+          </div>
+        )}
+        </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -304,7 +318,8 @@ export default function Pos() {
   const [cashGiven, setCashGiven] = useState("");
   const [completing, setCompleting] = useState(false);
   const [bumpedKey, setBumpedKey] = useState<string | null>(null);
-  const [serialSuggestions, setSerialSuggestions] = useState<Record<string, string[]>>({});
+  /** In-stock units per serial-tracked product: datalist hints and each unit's condition. */
+  const [serialSuggestions, setSerialSuggestions] = useState<Record<string, ProductSerialUnit[]>>({});
 
   const [variantGroup, setVariantGroup] = useState<{ name: string; variants: Product[] } | null>(null);
   const [analogsFor, setAnalogsFor] = useState<{ product: Product; analogs: Product[] } | null>(null);
@@ -435,7 +450,7 @@ export default function Pos() {
     if (!product.requiresSerial || serialSuggestions[product.id]) return;
     productService
       .listSerials(product.id, "IN_STOCK")
-      .then((list) => setSerialSuggestions((prev) => ({ ...prev, [product.id]: list.map((s) => s.serial) })))
+      .then((list) => setSerialSuggestions((prev) => ({ ...prev, [product.id]: list })))
       .catch(() => undefined);
   }
 
@@ -889,7 +904,7 @@ export default function Pos() {
                   {line.product.requiresSerial && (
                     <SerialInputs
                       line={line}
-                      suggestions={serialSuggestions[line.product.id] ?? []}
+                      units={serialSuggestions[line.product.id] ?? []}
                       onChange={(index, value) => setLineSerial(line.key, index, value)}
                     />
                   )}
