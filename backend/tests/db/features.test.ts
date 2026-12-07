@@ -271,3 +271,16 @@ test("till watch names the seller behind max discounts, returns and losses", asy
   const other = await buildRiskReport((await newShop()).businessId, { preset: "today" });
   assert.equal(other.people.length, 0);
 });
+
+test("trust: a customer's own debts feed the score, another shop's don't", async () => {
+  const { customerTrust } = await import("../../src/services/debt.service");
+  const shop = await newShop();
+  const customer = await newCustomer(shop);
+  const due = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
+  await prisma.debt.create({ data: { businessId: shop.businessId, customerId: customer.id, totalAmount: 500, remainingAmount: 500, dueDate: due } });
+  const score = await customerTrust(shop.businessId, customer.id);
+  assert.equal(score.level, "RISKY");
+  assert.equal(score.overdueAmount, 500);
+  const other = await newShop();
+  assert.equal((await customerTrust(other.businessId, customer.id)).level, "NEW");
+});

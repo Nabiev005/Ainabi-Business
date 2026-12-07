@@ -31,3 +31,22 @@ export async function updateCustomer(id: string, payload: CustomerPayload): Prom
 export async function deleteCustomer(id: string): Promise<void> {
   await api.delete(`/customers/${id}`);
 }
+
+export type TrustLevel = "NEW" | "GOOD" | "WATCH" | "RISKY";
+
+/** How the customer has paid debts so far (see backend services/trust.ts). */
+export interface CustomerTrust {
+  level: TrustLevel;
+  checks: number;
+  onTime: number;
+  late: number;
+  avgDelayDays: number;
+  maxDelayDays: number;
+  overdueAmount: number;
+  overdueDays: number;
+}
+
+export async function getCustomerTrust(id: string): Promise<CustomerTrust> {
+  const { data } = await api.get<CustomerTrust>(`/customers/${id}/trust`);
+  return data;
+}

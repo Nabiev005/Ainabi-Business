@@ -55,6 +55,7 @@ import { hasWarranty, printSaleReceipt, printWarrantyCard } from "../../utils/do
 import type { Category, Customer, PaymentMethod, Product, ProductSerialUnit, SaleDetail } from "../../types";
 import { unitSummary } from "../../components/SerialUnitFields";
 import { CustomerBriefCard } from "./CustomerBriefCard";
+import { TrustStrip } from "../../components/TrustStrip";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
 
@@ -951,6 +952,7 @@ export default function Pos() {
               </div>
             )}
           </div>
+          {paymentMethod === "DEBT" && customerId && <TrustStrip customerId={customerId} />}
           {hasCrm && customerId && <CustomerBriefCard customerId={customerId} />}
           <div className="pos-summary-row">
             <span>{t("pos.summary.subtotal")}</span>

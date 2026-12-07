@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TrustStrip } from "../../components/TrustStrip";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Phone, Receipt, Wallet } from "lucide-react";
@@ -190,6 +191,11 @@ export default function CustomerProfile() {
             {t("customers.profile.debtHistory")}
           </h2>
         </div>
+        {customer.debts.length > 0 && (
+          <div className="card-pad" style={{ paddingBottom: 0 }}>
+            <TrustStrip customerId={customer.id} />
+          </div>
+        )}
         {customer.debts.length === 0 ? (
           <div className="card-pad">
             <EmptyState title={t("customers.profile.noDebts")} subtitle={t("customers.profile.noDebtsSubtitle")} />

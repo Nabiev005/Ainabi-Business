@@ -6,6 +6,7 @@ import { dayKey } from "../utils/dateRange";
 import { findOpenShift } from "../utils/stockLedger";
 import { CreateDebtInput, CreateDebtPaymentInput, DebtScheduleInput } from "../validators/debt.validator";
 import { buildSchedule, Installment, needsReminder, scheduleStatus } from "./installments";
+import { trustFromDebts } from "./trust";
 
 type DebtWithPlan = Prisma.DebtGetPayload<{ include: { customer: true; installments: true } }>;
 
@@ -173,4 +174,22 @@ export async function addPayment(businessId: string, debtId: string, input: Crea
       data: { debtId, amount: input.amount, method: input.method, comment: input.comment || null, shiftId: shift?.id ?? null },
     });
   });
+}
+
+/** How this customer has paid their debts so far — shown before selling on credit. */
+export async function customerTrust(businessId: string, customerId: string) {
+  const debts = await prisma.debt.findMany({
+    where: { businessId, customerId },
+    include: { payments: true, installments: true },
+  });
+  return trustFromDebts(
+    debts.map((d) => ({
+      createdAt: dayKey(d.createdAt),
+      dueDate: d.dueDate,
+      totalAmount: toNumber(d.totalAmount),
+      installments: d.installments.map((i) => ({ dueDate: i.dueDate, amount: toNumber(i.amount) })),
+      payments: d.payments.map((p) => ({ day: dayKey(p.createdAt), amount: toNumber(p.amount) })),
+    })),
+    dayKey(new Date()),
+  );
 }
