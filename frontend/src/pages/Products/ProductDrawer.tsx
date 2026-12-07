@@ -12,6 +12,7 @@ import { formatMoney } from "../../utils/format";
 import { generateBarcodeFromSku } from "../../utils/barcode";
 import { resizeImageToDataUrl } from "../../utils/image";
 import { findDuplicateSerial } from "../../utils/serials";
+import { clearDraft, loadDraft, saveDraft } from "../../utils/formDraft";
 import { emptyUnit, SerialUnitFields, UNIT_CONDITIONS, unitPayload, type UnitDraft } from "../../components/SerialUnitFields";
 import { CameraButton, CameraScanner } from "../../components/CameraScanner";
 import { useToast } from "../../hooks/useToast";
@@ -113,6 +114,16 @@ function AttributeInput({ field, register }: { field: ProductFieldDef; register:
   }
 }
 
+/** Where a half-filled new product is kept (one per business on this device). */
+export const productDraftKey = (businessId: string) => `ainabi_product_draft:${businessId}`;
+
+interface ProductDraft {
+  values: ProductFormValues;
+  units: UnitDraft[];
+  packages: ProductPackage[];
+  inUsd: boolean;
+}
+
 const emptyToNull = (v: unknown) => (v === "" || v === undefined || v === null || Number.isNaN(v) ? null : v);
 
 export function ProductDrawer({ open, onClose, onSubmit, categories, product, submitting, initialBarcode, hideInitialStock }: ProductDrawerProps) {
@@ -126,12 +137,16 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
   const [packages, setPackages] = useState<ProductPackage[]>([]);
   /** One card per unit: its serial / IMEI and condition. */
   const [units, setUnits] = useState<UnitDraft[]>([]);
+  /** A half-filled new product came back after the page was reloaded. */
+  const [restored, setRestored] = useState(false);
   /** Which field the camera fills. */
   const [camera, setCamera] = useState<"barcode" | "serials" | null>(null);
   const { session } = useAuth();
   const business = session?.business;
   const productFields = useMemo(() => business?.productFields ?? [], [business?.productFields]);
   const trackSerials = !!business?.trackSerials;
+  // Only a new product from the products page keeps a draft.
+  const draftKey = !product && !hideInitialStock && business ? productDraftKey(business.id) : null;
   const trackWarranty = !!business?.trackWarranty;
   const trackExpiry = !!business?.trackExpiry;
   const weightBarcodes = !!business?.weightBarcodes;
@@ -191,6 +206,7 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
     watch,
     reset,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(schema),
@@ -249,8 +265,56 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
               prescriptionRequired: false,
             },
       );
+      // A new product left half-filled (the phone reloaded the page while
+      // the user was copying a serial in another app) comes back.
+      const draft = draftKey && !initialBarcode ? loadDraft<ProductDraft>(draftKey) : null;
+      setRestored(!!draft);
+      if (draft) {
+        reset(draft.values);
+        setUnits(draft.units ?? []);
+        setPackages(draft.packages ?? []);
+        setInUsd(!!draft.inUsd);
+      }
     }
-  }, [open, product, reset, trackSerials, initialBarcode]);
+  }, [open, product, reset, trackSerials, initialBarcode, draftKey]);
+
+  // Keep the new product's draft while it's being filled in.
+  const draftTimer = useRef<number>();
+  useEffect(() => {
+    if (!open || !draftKey) return;
+    const save = () => {
+      window.clearTimeout(draftTimer.current);
+      draftTimer.current = window.setTimeout(() => {
+        const values = getValues();
+        if (!values.name?.trim() && !units.some((u) => u.serial.trim())) return;
+        const draft: ProductDraft = { values, units, packages, inUsd };
+        // Photos may not fit in storage: then keep everything but them.
+        saveDraft(draftKey, draft, { ...draft, values: { ...values, imageUrl: undefined }, units: units.map((u) => ({ ...u, photos: [] })) });
+      }, 400);
+    };
+    save();
+    const sub = watch(save);
+    return () => {
+      sub.unsubscribe();
+      window.clearTimeout(draftTimer.current);
+    };
+  }, [open, draftKey, units, packages, inUsd, watch, getValues]);
+
+  // Closed on purpose (saved or cancelled): the draft has done its job.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open && draftKey) clearDraft(draftKey);
+    wasOpen.current = open;
+  }, [open, draftKey]);
+
+  function discardDraft() {
+    if (draftKey) clearDraft(draftKey);
+    setRestored(false);
+    setUnits([]);
+    setPackages([]);
+    setInUsd(false);
+    reset({ unit: "PIECE", quantity: 0, minQuantity: 0, attributes: {}, requiresSerial: trackSerials, warrantyMonths: null, prescriptionRequired: false });
+  }
 
   useEffect(() => {
     if (!open || !inUsd || usdRate) return;
@@ -416,6 +480,14 @@ export function ProductDrawer({ open, onClose, onSubmit, categories, product, su
         }}
       />
       <form className="stack gap-4" onSubmit={submit}>
+        {restored && (
+          <div className="row gap-2 product-draft-banner">
+            <span className="spacer">{t("products.drawer.draftRestored")}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={discardDraft}>
+              {t("products.drawer.draftDiscard")}
+            </button>
+          </div>
+        )}
         <div className="field">
           <label className="field-label">{t("products.drawer.name")}</label>
           <input className={`input ${errors.name ? "has-error" : ""}`} placeholder={t("products.drawer.namePlaceholder")} {...register("name")} />
