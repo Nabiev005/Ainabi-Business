@@ -65,6 +65,7 @@ export function printSaleReceipt(sale: SaleDetail, business: Business) {
       ${sale.bonusUsed > 0 ? `<tr><td>${e(t("waMessages.bonusUsed"))}</td><td class="num">−${e(formatMoney(sale.bonusUsed))}</td></tr>` : ""}
       ${sale.installment && sale.installment.markup > 0 ? `<tr><td>${e(t("pos.installment.markup", { rate: sale.installment.ratePercent }))}</td><td class="num">+${e(formatMoney(sale.installment.markup))}</td></tr>` : ""}
       <tr class="total"><td>${e(t("print.total"))}</td><td class="num">${e(formatMoney(sale.total))}</td></tr>
+      ${sale.tradeIn ? `<tr><td>${e(t("tradeIn.receiptLine", { name: sale.tradeIn.productName ?? "", serial: sale.tradeIn.serial ? ` (${sale.tradeIn.serial})` : "" }))}</td><td class="num">−${e(formatMoney(sale.tradeIn.amount))}</td></tr><tr><td>${e(t("tradeIn.paid"))}</td><td class="num">${e(formatMoney(sale.paid ?? sale.total))}</td></tr>` : ""}
       <tr><td>${e(t("print.payment"))}</td><td class="num">${e(sale.installment ? t("pos.installment.button") : (paymentLabels[sale.paymentMethod] ?? sale.paymentMethod))}</td></tr>
       ${sale.installment && sale.installment.downPayment > 0 ? `<tr><td>${e(t("pos.installment.downPayment"))}</td><td class="num">${e(formatMoney(sale.installment.downPayment))}</td></tr>` : ""}
       ${sale.installment ? `<tr><td>${e(t("pos.installment.monthly", { count: sale.installment.months }))}</td><td class="num">${e(formatMoney(sale.installment.monthly))}</td></tr>` : ""}

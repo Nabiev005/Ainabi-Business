@@ -52,10 +52,10 @@ export default function Customers() {
     load();
   }, [load]);
 
-  async function handleSubmit(values: { name: string; phone: string; notes: string; isWholesale: boolean }) {
+  async function handleSubmit(values: { name: string; phone: string; notes: string; isWholesale: boolean; referredById: string | null }) {
     setSubmitting(true);
     try {
-      const payload = { name: values.name, phone: values.phone || null, notes: values.notes || null, isWholesale: values.isWholesale };
+      const payload = { name: values.name, phone: values.phone || null, notes: values.notes || null, isWholesale: values.isWholesale, referredById: values.referredById };
       if (editing) {
         await customerService.updateCustomer(editing.id, payload);
         showToast({ variant: "success", title: t("customers.saved") });
@@ -236,7 +236,14 @@ export default function Customers() {
         )}
       </div>
 
-      <CustomerDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} onSubmit={handleSubmit} customer={editing} submitting={submitting} />
+      <CustomerDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        onSubmit={handleSubmit}
+        customer={editing}
+        submitting={submitting}
+        referrerName={customers?.find((c) => c.id === editing?.referredById)?.name ?? null}
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}

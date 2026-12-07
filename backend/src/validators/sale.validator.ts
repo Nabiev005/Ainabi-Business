@@ -1,5 +1,19 @@
 import { z } from "zod";
 import { LIMITS } from "./common";
+import { serialUnitUpdateSchema } from "./product.validator";
+
+/** The customer's old device taken as part payment (trade-in). */
+export const tradeInSchema = serialUnitUpdateSchema
+  .extend({
+    // An existing product, or a new one made from name + salePrice.
+    productId: z.string().optional().nullable(),
+    name: z.string().trim().max(LIMITS.name).optional().nullable(),
+    salePrice: z.coerce.number().nonnegative().optional().nullable(),
+    // What the shop pays for it (taken off the bill, and its cost price).
+    price: z.coerce.number().positive("Trade-in баасын жазыңыз").max(100_000_000),
+    serial: z.string().trim().max(LIMITS.short).optional().nullable(),
+  })
+  .refine((v) => !!v.productId || !!v.name?.trim(), { message: "Аппараттын атын жазыңыз же товарды тандаңыз", path: ["name"] });
 
 export const saleItemSchema = z.object({
   productId: z.string().min(1),
@@ -29,6 +43,7 @@ export const createSaleSchema = z
     // Added on top of the goods: assembly, setup, a service (the opposite of a discount).
     surcharge: z.coerce.number().nonnegative().max(100_000_000).default(0),
     surchargeNote: z.string().trim().max(200).optional().nullable(),
+    tradeIn: tradeInSchema.optional().nullable(),
     // Installment sale (рассрочка): paymentMethod must be DEBT.
     installment: z
       .object({

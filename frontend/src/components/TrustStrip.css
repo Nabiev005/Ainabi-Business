@@ -1,0 +1,52 @@
+.trust-strip {
+  --trust: var(--color-text-muted);
+  --trust-bg: var(--color-surface-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--trust);
+  border-radius: var(--radius-md);
+  background: var(--trust-bg);
+}
+.trust-good { --trust: var(--color-success-text); --trust-bg: var(--color-success-bg); }
+.trust-watch { --trust: var(--color-warning-text); --trust-bg: var(--color-warning-bg); }
+.trust-risky { --trust: var(--color-danger-text); --trust-bg: var(--color-danger-bg); }
+.trust-icon {
+  flex: none;
+  color: var(--trust);
+}
+.trust-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--font-size-sm);
+  line-height: 1.35;
+}
+.trust-body strong {
+  color: var(--trust);
+}
+.trust-detail {
+  color: var(--color-text-secondary);
+}
+.trust-overdue {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+.trust-ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--trust-bg) 74%, transparent 76%),
+    conic-gradient(var(--trust) calc(var(--p) * 1%), var(--color-border) 0);
+  color: var(--trust);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

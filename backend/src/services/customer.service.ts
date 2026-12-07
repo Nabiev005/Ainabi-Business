@@ -29,6 +29,7 @@ export async function listCustomers(businessId: string, search?: string) {
       phone: c.phone,
       notes: c.notes,
       isWholesale: c.isWholesale,
+      referredById: c.referredById,
       bonusBalance: toNumber(c.bonusBalance),
       purchaseCount: c.sales.length,
       totalSpent,
@@ -46,6 +47,8 @@ export async function getCustomer(businessId: string, id: string) {
       sales: { orderBy: { createdAt: "desc" }, include: { items: { include: { product: true } } } },
       debts: { orderBy: { createdAt: "desc" }, include: { payments: { orderBy: { createdAt: "desc" } } } },
       bonusTransactions: { orderBy: { createdAt: "desc" }, take: 30, include: { sale: { select: { number: true } } } },
+      referredBy: { select: { id: true, name: true } },
+      _count: { select: { referrals: true } },
     },
   });
   if (!customer) throw ApiError.notFound("Кардар табылган жок.");
@@ -56,6 +59,8 @@ export async function getCustomer(businessId: string, id: string) {
     phone: customer.phone,
     notes: customer.notes,
     isWholesale: customer.isWholesale,
+    referredBy: customer.referredBy,
+    referralsCount: customer._count.referrals,
     bonusBalance: toNumber(customer.bonusBalance),
     bonusHistory: customer.bonusTransactions.map((b) => ({
       id: b.id,
@@ -92,19 +97,30 @@ export async function getCustomer(businessId: string, id: string) {
   };
 }
 
-export function createCustomer(businessId: string, role: Role, input: CustomerInput) {
+/** The recommender must be another customer of the same shop. */
+async function assertReferrer(businessId: string, referredById: string | null | undefined, selfId?: string) {
+  if (!referredById) return;
+  if (referredById === selfId) throw ApiError.badRequest("Кардар өзүн өзү сунуштай албайт.");
+  const found = await prisma.customer.findFirst({ where: { id: referredById, businessId }, select: { id: true } });
+  if (!found) throw ApiError.badRequest("Сунуштаган кардар табылган жок.");
+}
+
+export async function createCustomer(businessId: string, role: Role, input: CustomerInput) {
   const isWholesale = input.isWholesale && hasPermission(role, "prices.wholesale");
+  await assertReferrer(businessId, input.referredById);
   return prisma.customer.create({
-    data: { businessId, name: input.name, phone: input.phone || null, notes: input.notes || null, isWholesale },
+    data: { businessId, name: input.name, phone: input.phone || null, notes: input.notes || null, isWholesale, referredById: input.referredById || null },
   });
 }
 
 export async function updateCustomer(businessId: string, role: Role, id: string, input: CustomerInput) {
   const existing = await prisma.customer.findFirst({ where: { id, businessId } });
   if (!existing) throw ApiError.notFound("Кардар табылган жок.");
+  await assertReferrer(businessId, input.referredById, id);
   return prisma.customer.update({
     where: { id },
     data: {
+      ...(input.referredById !== undefined ? { referredById: input.referredById || null } : {}),
       name: input.name,
       phone: input.phone || null,
       notes: input.notes || null,

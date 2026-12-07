@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BellRing, CheckCircle2, CircleHelp, Gift, HeartHandshake, MessageCircle, PackageSearch, Phone, Search, Send, Sparkles, Star, UserX, Users } from "lucide-react";
+import { BellRing, CheckCircle2, Lightbulb, CircleHelp, Gift, HeartHandshake, MessageCircle, PackageSearch, Phone, Search, Send, Sparkles, Star, UserX, Users } from "lucide-react";
 import { SkeletonRows } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Badge } from "../../components/ui/Badge";
@@ -16,6 +16,7 @@ import { formatDate, formatMoney } from "../../utils/format";
 import { whatsappShareLink } from "../../utils/messages";
 import { fillTemplate, useCrmSettings, useTemplate } from "../../hooks/useCrmSettings";
 import { Leads } from "./Leads";
+import { Opportunities } from "./Opportunities";
 import "./Crm.css";
 
 const SEGMENTS: { key: Exclude<CrmSegment, "tag">; icon: typeof Users }[] = [
@@ -50,8 +51,9 @@ export default function Crm() {
   const [campaign, setCampaign] = useState(false);
   // "?tab=leads" opens the leads (the header bell links there).
   const [params, setParams] = useSearchParams();
-  const mode = params.get("tab") === "leads" ? "leads" : "customers";
-  const setMode = (next: "customers" | "leads") => setParams(next === "leads" ? { tab: "leads" } : {}, { replace: true });
+  const tab = params.get("tab");
+  const mode = tab === "leads" || tab === "opportunities" ? tab : "customers";
+  const setMode = (next: "customers" | "leads" | "opportunities") => setParams(next === "customers" ? {} : { tab: next }, { replace: true });
   const [leadsReady, setLeadsReady] = useState(0);
 
   const fail = useCallback((error: unknown) => showToast({ variant: "error", title: t("common.loadFailed"), message: extractErrorMessage(error) }), [showToast, t]);
@@ -128,9 +130,13 @@ export default function Crm() {
           <PackageSearch size={16} /> {t("crm.mode.leads")}
           {leadsReady > 0 && <span className="crm-mode-badge">{leadsReady}</span>}
         </button>
+        <button className={`tab ${mode === "opportunities" ? "active" : ""}`} onClick={() => setMode("opportunities")}>
+          <Lightbulb size={16} /> {t("crm.mode.opportunities")}
+        </button>
       </div>
 
       {mode === "leads" && <Leads onChanged={loadOverview} />}
+      {mode === "opportunities" && <Opportunities />}
 
       {mode === "customers" && (
       <div className="card">

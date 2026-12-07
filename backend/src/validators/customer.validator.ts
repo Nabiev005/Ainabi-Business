@@ -6,6 +6,8 @@ export const customerSchema = z.object({
   phone: z.string().max(LIMITS.phone).optional().nullable(),
   notes: z.string().max(LIMITS.text).optional().nullable(),
   isWholesale: z.boolean().default(false),
+  // Who recommended this customer (another customer of the shop); undefined = leave as is.
+  referredById: z.string().max(64).optional().nullable(),
 });
 
 export type CustomerInput = z.infer<typeof customerSchema>;

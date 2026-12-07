@@ -35,6 +35,10 @@ export function receiptMessage(sale: SaleDetail, business: Pick<Business, "name"
   if (sale.bonusUsed > 0) out.push(`${t("waMessages.bonusUsed")}: −${formatMoney(sale.bonusUsed)}`);
   if (sale.installment && sale.installment.markup > 0) out.push(`${t("pos.installment.markup", { rate: sale.installment.ratePercent })}: +${formatMoney(sale.installment.markup)}`);
   out.push(`*${t("print.total")}: ${formatMoney(sale.total)}*`);
+  if (sale.tradeIn) {
+    out.push(`${t("tradeIn.receiptLine", { name: sale.tradeIn.productName ?? "", serial: sale.tradeIn.serial ? ` (${sale.tradeIn.serial})` : "" })}: −${formatMoney(sale.tradeIn.amount)}`);
+    out.push(`${t("tradeIn.paid")}: ${formatMoney(sale.paid ?? sale.total)}`);
+  }
   if (sale.installment) {
     if (sale.installment.downPayment > 0) out.push(`${t("pos.installment.downPayment")}: ${formatMoney(sale.installment.downPayment)}`);
     out.push(

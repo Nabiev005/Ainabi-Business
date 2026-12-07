@@ -143,6 +143,8 @@ model Business {
   bonusEnabled         Boolean          @default(false)
   bonusPercent         Decimal          @default(3) @db.Decimal(5, 2)
   bonusMaxSpendPercent Int              @default(50)
+  // Bonus (som) for a customer who brings a new one, on the newcomer's first paid sale.
+  referralBonus        Decimal          @default(0) @db.Decimal(12, 2)
   // Subscription (see src/config/plans.ts). Past planExpiresAt the business
   // is read-only until the platform admin records a payment and extends it.
   plan                 SubscriptionPlan @default(PRO)
@@ -460,6 +462,12 @@ model Customer {
   birthday     DateTime? @db.Date
   // Values of the shop's own CRM fields (Business.crmSettings.fields), by key.
   customFields Json      @default("{}")
+  // "Ким алып келди": the customer who recommended this one. Their bonus
+  // (Business.referralBonus) is paid once, on this customer's first paid sale.
+  referredById       String?
+  referredBy         Customer?  @relation("CustomerReferral", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals          Customer[] @relation("CustomerReferral")
+  referralRewardedAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -473,6 +481,7 @@ model Customer {
   leads             CustomerLead[]
 
   @@index([businessId])
+  @@index([referredById])
   @@map("customers")
 }
 
@@ -593,6 +602,12 @@ model Sale {
   installmentRate   Decimal?      @db.Decimal(5, 2)
   installmentMarkup Decimal       @default(0) @db.Decimal(12, 2)
   downPayment       Decimal       @default(0) @db.Decimal(12, 2)
+  // Trade-in: part of `total` paid with the customer's old device, which
+  // joined the stock (tradeInProductId, unit tradeInSerial) at this cost.
+  // `total` stays the revenue; money received = total − tradeInAmount.
+  tradeInAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  tradeInProductId  String?
+  tradeInSerial     String?
   createdAt         DateTime      @default(now())
 
   items             SaleItem[]
@@ -1441,6 +1456,7 @@ enum BonusTransactionType {
   SPEND
   RETURN // a return gives spent points back / takes earned ones away
   ADJUST
+  REFERRAL // brought a new customer
 }
 
 model BonusTransaction {

@@ -35,6 +35,7 @@ export default function Settings() {
     bonusEnabled: false,
     bonusPercent: 3,
     bonusMaxSpendPercent: 50,
+    referralBonus: 0,
   });
   const [saving, setSaving] = useState(false);
 
@@ -53,6 +54,7 @@ export default function Settings() {
           bonusEnabled: !!b.bonusEnabled,
           bonusPercent: Number(b.bonusPercent ?? 3),
           bonusMaxSpendPercent: b.bonusMaxSpendPercent ?? 50,
+          referralBonus: Number(b.referralBonus ?? 0),
         });
       })
       .catch(() => undefined);
@@ -171,6 +173,18 @@ export default function Settings() {
                     value={form.bonusMaxSpendPercent}
                     onChange={(e) => setForm((f) => ({ ...f, bonusMaxSpendPercent: Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0))) }))}
                   />
+                </div>
+                <div className="field">
+                  <label className="field-label">{t("settings.bonus.referral")}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50}
+                    className="input"
+                    value={form.referralBonus}
+                    onChange={(e) => setForm((f) => ({ ...f, referralBonus: Math.max(0, Number(e.target.value) || 0) }))}
+                  />
+                  <span className="field-hint">{t("settings.bonus.referralHint")}</span>
                 </div>
               </div>
             )}

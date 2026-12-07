@@ -142,6 +142,14 @@ export function SaleDrawer({ sale, onClose, onReturn }: SaleDrawerProps) {
               <span className="mono-num">+{formatMoney(sale.surcharge)}</span>
             </div>
           )}
+          {sale.tradeIn && (
+            <div className="row">
+              <span className="spacer">
+                {t("tradeIn.receiptLine", { name: sale.tradeIn.productName ?? "", serial: sale.tradeIn.serial ? ` (${sale.tradeIn.serial})` : "" })}
+              </span>
+              <span className="mono-num">−{formatMoney(sale.tradeIn.amount)}</span>
+            </div>
+          )}
           {sale.bonusUsed > 0 && (
             <div className="row">
               <span className="spacer">{t("waMessages.bonusUsed")}</span>

@@ -19,7 +19,7 @@ async function shiftTotals(shiftId: string) {
   const shift = await prisma.cashShift.findUniqueOrThrow({ where: { id: shiftId }, include: { movements: true } });
 
   const [salesByMethod, cashReturns, debtPayments, prepayments, deliveries, receipts] = await Promise.all([
-    prisma.sale.groupBy({ by: ["paymentMethod"], where: { shiftId }, _sum: { total: true }, _count: true }),
+    prisma.sale.groupBy({ by: ["paymentMethod"], where: { shiftId }, _sum: { total: true, tradeInAmount: true }, _count: true }),
     prisma.saleReturn.aggregate({ where: { shiftId, refundMethod: "CASH" }, _sum: { total: true } }),
     prisma.debtPayment.aggregate({ where: { shiftId, method: "CASH" }, _sum: { amount: true } }),
     prisma.repairOrder.aggregate({ where: { prepaymentShiftId: shiftId }, _sum: { prepayment: true } }),
@@ -28,7 +28,8 @@ async function shiftTotals(shiftId: string) {
   ]);
 
   const sales = Object.fromEntries(
-    salesByMethod.map((s) => [s.paymentMethod, { total: toNumber(s._sum.total), count: s._count }]),
+    // Money only: a trade-in device paid part of a sale but is not cash.
+    salesByMethod.map((s) => [s.paymentMethod, { total: toNumber(s._sum.total) - toNumber(s._sum.tradeInAmount), count: s._count }]),
   ) as Record<string, { total: number; count: number }>;
   const cashIn = shift.movements.filter((m) => m.type === "IN").reduce((s, m) => s + toNumber(m.amount), 0);
   const cashOut = shift.movements.filter((m) => m.type === "OUT").reduce((s, m) => s + toNumber(m.amount), 0);

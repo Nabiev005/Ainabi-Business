@@ -12,6 +12,7 @@ export const updateBusinessSchema = z.object({
   bonusEnabled: z.boolean().optional(),
   bonusPercent: z.coerce.number().min(0).max(50, "Бонус 0дон 50 пайызга чейин болушу керек").optional(),
   bonusMaxSpendPercent: z.coerce.number().int().min(0).max(100).optional(),
+  referralBonus: z.coerce.number().min(0).max(1_000_000).optional(),
 });
 
 export const businessTypeSchema = z.string().refine((v) => BUSINESS_TYPE_IDS.includes(v), "Бизнес түрү туура эмес");
