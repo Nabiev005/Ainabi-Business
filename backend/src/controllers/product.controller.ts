@@ -7,6 +7,7 @@ import {
   importSchema,
   productQuerySchema,
   productSchema,
+  serialUnitUpdateSchema,
   variantGroupSchema,
 } from "../validators/product.validator";
 import * as productService from "../services/product.service";
@@ -91,6 +92,15 @@ export const setAnalogsHandler = asyncHandler(async (req: Request, res: Response
 export const listSerialsHandler = asyncHandler(async (req: Request, res: Response) => {
   const { status } = z.object({ status: z.enum(["IN_STOCK", "SOLD"]).optional() }).parse(req.query);
   res.json(await productService.listSerials(req.auth!.businessId, req.params.id, status));
+});
+
+export const getSerialHandler = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await productService.getSerialUnit(req.auth!.businessId, req.params.id, req.params.serialId));
+});
+
+export const updateSerialHandler = asyncHandler(async (req: Request, res: Response) => {
+  const input = serialUnitUpdateSchema.parse(req.body);
+  res.json(await productService.updateSerialUnit(req.auth!.businessId, req.params.id, req.params.serialId, input));
 });
 
 export const deleteSerialHandler = asyncHandler(async (req: Request, res: Response) => {
