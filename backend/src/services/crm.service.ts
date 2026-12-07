@@ -600,3 +600,33 @@ export async function warrantyEnding(businessId: string, now = new Date(), days 
       inDays: daysBetween(today, dayKey(i.warrantyUntil!)),
     }));
 }
+
+/** "Ким алып келди": customers who brought the most new ones, and what those spent. */
+export async function referralBoard(businessId: string, limit = 20) {
+  const referred = await prisma.customer.findMany({
+    where: { businessId, referredById: { not: null } },
+    select: { id: true, referredById: true },
+  });
+  if (referred.length === 0) return [];
+  const spentBy = await prisma.sale.groupBy({
+    by: ["customerId"],
+    where: { businessId, status: "COMPLETED", customerId: { in: referred.map((r) => r.id) } },
+    _sum: { total: true },
+  });
+  const spent = new Map(spentBy.map((s) => [s.customerId!, toNumber(s._sum.total ?? 0)]));
+  const board = new Map<string, { referred: number; spent: number }>();
+  for (const r of referred) {
+    const row = board.get(r.referredById!) ?? { referred: 0, spent: 0 };
+    row.referred += 1;
+    row.spent += spent.get(r.id) ?? 0;
+    board.set(r.referredById!, row);
+  }
+  const people = await prisma.customer.findMany({
+    where: { businessId, id: { in: [...board.keys()] } },
+    select: { id: true, name: true, phone: true, bonusBalance: true },
+  });
+  return people
+    .map((p) => ({ id: p.id, name: p.name, phone: p.phone, bonusBalance: toNumber(p.bonusBalance), ...board.get(p.id)! }))
+    .sort((a, b) => b.referred - a.referred || b.spent - a.spent)
+    .slice(0, limit);
+}

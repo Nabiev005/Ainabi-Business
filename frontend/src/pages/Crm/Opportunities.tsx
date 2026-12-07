@@ -9,6 +9,7 @@ import * as crmService from "../../services/crm.service";
 import type { HolidayPrep, WarrantyEndingItem } from "../../services/crm.service";
 import { formatDate, formatMoney, formatNumber } from "../../utils/format";
 import { whatsappShareLink } from "../../utils/messages";
+import { ReferralBoard } from "./ReferralBoard";
 
 /**
  * CRM (Max) "Opportunities": reasons to bring customers back — the next
@@ -20,6 +21,7 @@ export function Opportunities() {
       <HolidayCard />
       <div className="opp-grid">
         <WarrantyCard />
+        <ReferralBoard />
       </div>
     </div>
   );

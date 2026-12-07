@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { TrustStrip } from "../../components/TrustStrip";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Phone, Receipt, Wallet } from "lucide-react";
 import { SkeletonRows } from "../../components/ui/Skeleton";
@@ -61,6 +61,16 @@ export default function CustomerProfile() {
                 t("customers.profile.noPhone")
               )}
             </p>
+            {(customer.referredBy || !!customer.referralsCount) && (
+              <p className="page-subtitle row gap-3" style={{ marginTop: 4 }}>
+                {customer.referredBy && (
+                  <span>
+                    {t("referral.referredBy")}: <Link to={`/customers/${customer.referredBy.id}`}>{customer.referredBy.name}</Link>
+                  </span>
+                )}
+                {!!customer.referralsCount && <span>{t("referral.brought", { count: customer.referralsCount })}</span>}
+              </p>
+            )}
           </div>
         </div>
       </div>

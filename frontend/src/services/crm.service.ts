@@ -247,3 +247,18 @@ export async function getWarrantyEnding() {
   const { data } = await api.get<WarrantyEndingItem[]>("/crm/warranty-ending");
   return data;
 }
+
+export interface ReferralRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  bonusBalance: number;
+  /** How many customers they brought, and what those spent. */
+  referred: number;
+  spent: number;
+}
+
+export async function getReferralBoard() {
+  const { data } = await api.get<ReferralRow[]>("/crm/referrals");
+  return data;
+}

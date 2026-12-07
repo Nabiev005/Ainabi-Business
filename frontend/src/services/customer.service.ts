@@ -6,6 +6,7 @@ export interface CustomerPayload {
   phone?: string | null;
   notes?: string | null;
   isWholesale?: boolean;
+  referredById?: string | null;
 }
 
 export async function listCustomers(search?: string): Promise<Customer[]> {

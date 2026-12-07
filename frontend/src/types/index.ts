@@ -131,6 +131,8 @@ export interface Business {
   /** Arrives as a decimal string from the API. */
   bonusPercent?: number | string;
   bonusMaxSpendPercent?: number;
+  /** Som for a customer who brings a new one (paid on the newcomer's first paid sale). */
+  referralBonus?: number | string;
   businessType?: string;
   productFields?: ProductFieldDef[];
   trackSerials?: boolean;
@@ -316,6 +318,8 @@ export interface Customer {
   phone: string | null;
   notes: string | null;
   isWholesale: boolean;
+  /** Who recommended this customer ("Ким алып келди"). */
+  referredById?: string | null;
   bonusBalance: number;
   purchaseCount: number;
   totalSpent: number;
@@ -325,7 +329,9 @@ export interface Customer {
 }
 
 export interface CustomerDetail extends Pick<Customer, "id" | "name" | "phone" | "notes" | "createdAt" | "isWholesale" | "bonusBalance"> {
-  bonusHistory: { id: string; type: "EARN" | "SPEND" | "RETURN" | "ADJUST"; amount: number; saleId: string | null; saleNumber: number | null; createdAt: string }[];
+  referredBy?: { id: string; name: string } | null;
+  referralsCount?: number;
+  bonusHistory: { id: string; type: "EARN" | "SPEND" | "RETURN" | "ADJUST" | "REFERRAL"; amount: number; saleId: string | null; saleNumber: number | null; createdAt: string }[];
   sales: {
     id: string;
     total: number;

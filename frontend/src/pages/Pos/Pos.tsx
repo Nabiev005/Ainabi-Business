@@ -56,6 +56,7 @@ import type { Category, Customer, PaymentMethod, Product, ProductSerialUnit, Sal
 import { unitSummary } from "../../components/SerialUnitFields";
 import { CustomerBriefCard } from "./CustomerBriefCard";
 import { TrustStrip } from "../../components/TrustStrip";
+import { ReferrerPicker } from "../../components/ReferrerPicker";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
 
@@ -1264,12 +1265,14 @@ function NewCustomerModal({ open, onClose, onCreated }: { open: boolean; onClose
   const { showToast } = useToast();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [referrer, setReferrer] = useState<{ id: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
       setName("");
       setPhone("");
+      setReferrer(null);
     }
   }, [open]);
 
@@ -1278,7 +1281,7 @@ function NewCustomerModal({ open, onClose, onCreated }: { open: boolean; onClose
     if (!name.trim()) return;
     setSaving(true);
     try {
-      const created = await customerService.createCustomer({ name: name.trim(), phone: phone.trim() || null, notes: null, isWholesale: false });
+      const created = await customerService.createCustomer({ name: name.trim(), phone: phone.trim() || null, notes: null, isWholesale: false, referredById: referrer?.id ?? null });
       showToast({ variant: "success", title: t("pos.newCustomer.created", { name: created.name }) });
       onCreated(created);
     } catch (error) {
@@ -1300,6 +1303,7 @@ function NewCustomerModal({ open, onClose, onCreated }: { open: boolean; onClose
           <span className="field-label">{t("pos.newCustomer.phone")}</span>
           <input className="input" type="tel" maxLength={40} value={phone} placeholder="+996" onChange={(e) => setPhone(e.target.value)} />
         </label>
+        <ReferrerPicker value={referrer} onChange={setReferrer} />
         <div className="row gap-3" style={{ justifyContent: "flex-end" }}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             {t("common.cancel")}

@@ -146,6 +146,12 @@ router.get(
   }),
 );
 router.get(
+  "/referrals",
+  asyncHandler(async (req, res) => {
+    res.json(await crm.referralBoard(req.auth!.businessId));
+  }),
+);
+router.get(
   "/warranty-ending",
   asyncHandler(async (req, res) => {
     res.json(await crm.warrantyEnding(req.auth!.businessId));

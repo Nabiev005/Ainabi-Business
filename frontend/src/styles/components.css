@@ -956,3 +956,44 @@
 .plan-lock-note a {
   font-weight: 600;
 }
+
+/* "Ким сунуштады?" customer picker */
+.referrer-chosen {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--color-primary-200);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-50);
+  color: var(--color-primary-600);
+  font-weight: 600;
+}
+.referrer-results {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.referrer-results button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.referrer-results li:last-child button {
+  border-bottom: none;
+}
+.referrer-results button:hover {
+  background: var(--color-surface-muted);
+}
+.referrer-results small {
+  color: var(--color-text-muted);
+}

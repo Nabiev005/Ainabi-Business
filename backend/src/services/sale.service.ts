@@ -264,6 +264,17 @@ export async function createSale(
         if (count === 0) throw ApiError.badRequest("Кардардын бонусу жетишсиз.");
         await tx.bonusTransaction.create({ data: { businessId, customerId: customer.id, saleId: sale.id, type: "SPEND", amount: -bonusUsed } });
       }
+      // "Ким алып келди": the recommender's bonus, once, on the newcomer's first paid sale.
+      const referralBonus = toNumber(business.referralBonus);
+      if (customer?.referredById && !customer.referralRewardedAt && bonusOn && referralBonus > 0 && input.paymentMethod !== "DEBT") {
+        const { count } = await tx.customer.updateMany({ where: { id: customer.id, referralRewardedAt: null }, data: { referralRewardedAt: now } });
+        if (count === 1) {
+          await tx.customer.update({ where: { id: customer.referredById }, data: { bonusBalance: { increment: referralBonus } } });
+          await tx.bonusTransaction.create({
+            data: { businessId, customerId: customer.referredById, saleId: sale.id, type: "REFERRAL", amount: referralBonus },
+          });
+        }
+      }
       if (customer && bonusEarned > 0) {
         await tx.customer.update({ where: { id: customer.id }, data: { bonusBalance: { increment: bonusEarned } } });
         await tx.bonusTransaction.create({ data: { businessId, customerId: customer.id, saleId: sale.id, type: "EARN", amount: bonusEarned } });
