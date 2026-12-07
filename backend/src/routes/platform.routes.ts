@@ -5,6 +5,8 @@ import { ApiError } from "../utils/ApiError";
 import { asyncHandler } from "../utils/asyncHandler";
 import { PLAN_IDS, PLANS } from "../config/plans";
 import * as billingService from "../services/billing.service";
+import { deleteBusinessAccount } from "../services/accountDeletion.service";
+import { prisma } from "../config/prisma";
 
 /**
  * The platform owner's panel: every business on the platform and recording
@@ -68,6 +70,19 @@ router.post(
   asyncHandler(async (req, res) => {
     const input = paymentSchema.parse(req.body);
     res.json(await billingService.recordPayment(req.auth!.userId, req.params.id, input));
+  }),
+);
+
+// Deletes the business with all its data and logins — irreversible. The
+// admin types the business name to confirm, checked here as well.
+router.delete(
+  "/businesses/:id",
+  asyncHandler(async (req, res) => {
+    const { confirmName } = z.object({ confirmName: z.string().max(200) }).parse(req.body);
+    const business = await prisma.business.findUnique({ where: { id: req.params.id }, select: { name: true } });
+    if (!business) throw ApiError.notFound("Бизнес табылган жок.");
+    if (confirmName.trim() !== business.name.trim()) throw ApiError.badRequest("Бизнестин аты дал келбейт.");
+    res.json(await deleteBusinessAccount(req.auth!.userId, req.params.id));
   }),
 );
 
