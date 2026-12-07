@@ -339,6 +339,12 @@
 .crm-tag-static.tag-red { background: #fde8e8; color: #b42318; }
 .crm-tag-static.tag-violet { background: #efe8ff; color: #6d28d9; }
 .crm-tag-static.tag-gray { background: #eef0f4; color: #4b5563; }
+[data-theme="dark"] .crm-tag-static.tag-blue { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+[data-theme="dark"] .crm-tag-static.tag-green { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+[data-theme="dark"] .crm-tag-static.tag-amber { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+[data-theme="dark"] .crm-tag-static.tag-red { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+[data-theme="dark"] .crm-tag-static.tag-violet { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
+[data-theme="dark"] .crm-tag-static.tag-gray { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
 
 /* Settings → CRM */
 .crm-set-title {
@@ -352,7 +358,7 @@
   gap: 4px;
   padding: 10px 12px;
   border-radius: var(--radius-md);
-  background: #e7f7ee;
+  background: var(--color-success-bg, #e7f7ee);
   font-size: var(--font-size-sm);
 }
 .crm-preview p {
@@ -377,7 +383,7 @@
 .crm-color.tag-violet { background: #7c3aed; }
 .crm-color.tag-gray { background: #6b7280; }
 .crm-color.active {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--color-text-primary);
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text-primary);
 }
 .crm-field-row {
   display: grid;

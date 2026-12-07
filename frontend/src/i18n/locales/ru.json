@@ -140,6 +140,8 @@
     "profile": "Профиль",
     "settings": "Настройки",
     "logout": "Выйти",
+    "themeDark": "Тёмная тема",
+    "themeLight": "Светлая тема",
     "notifications": "Уведомления",
     "notificationsLoading": "Загрузка...",
     "notificationsEmpty": "Пока уведомлений нет — всё спокойно.",

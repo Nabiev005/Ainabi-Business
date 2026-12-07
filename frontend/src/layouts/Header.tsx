@@ -8,6 +8,7 @@ import { useBackButton } from "../hooks/useBackButton";
 import { GlobalSearch } from "./GlobalSearch";
 import { NotificationCenter } from "./NotificationCenter";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { BrandIcon } from "../components/BrandLogo";
 
 interface HeaderProps {
@@ -61,6 +62,8 @@ export function Header({ onOpenMobileSidebar }: HeaderProps) {
         <button className="header-icon-btn header-search-toggle" onClick={() => setSearchOpen(true)} aria-label={t("header.searchPlaceholder")}>
           <Search size={18} />
         </button>
+
+        <ThemeToggle />
 
         <LanguageSwitcher className="header-lang" />
 

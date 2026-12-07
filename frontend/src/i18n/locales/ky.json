@@ -140,6 +140,8 @@
     "profile": "Профиль",
     "settings": "Настройкалар",
     "logout": "Чыгуу",
+    "themeDark": "Караңгы тема",
+    "themeLight": "Жарык тема",
     "notifications": "Билдирүүлөр",
     "notificationsLoading": "Жүктөлүүдө...",
     "notificationsEmpty": "Азырынча билдирүү жок — баары жайында.",
