@@ -239,6 +239,12 @@ enum EmployeeRole {
   REGISTRAR
 }
 
+enum CommissionType {
+  NONE
+  SALES // percent of what they sold (less returns)
+  PROFIT // percent of the profit on it
+}
+
 enum EmployeeStatus {
   ACTIVE
   INACTIVE
@@ -265,6 +271,10 @@ model Employee {
   telegramLang          String?
   telegramLinkCode      String?        @unique
   telegramLinkExpiresAt DateTime?
+  // Pay: fixed monthly salary + a percent of sales or of profit (services/payroll.ts).
+  baseSalary            Decimal        @default(0) @db.Decimal(12, 2)
+  commissionType        CommissionType @default(NONE)
+  commissionPercent     Decimal        @default(0) @db.Decimal(5, 2)
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
 

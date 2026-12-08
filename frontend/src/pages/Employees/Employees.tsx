@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyRound, Plus, Trash2, UserCog } from "lucide-react";
+import { KeyRound, Plus, Trash2, UserCog, Users, Wallet } from "lucide-react";
 import { ResetPasswordModal } from "./ResetPasswordModal";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SkeletonRows } from "../../components/ui/Skeleton";
 import { Badge } from "../../components/ui/Badge";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { InviteEmployeeModal } from "./InviteEmployeeModal";
+import { Payroll } from "./Payroll";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useToast } from "../../hooks/useToast";
 import { useLabels } from "../../hooks/useLabels";
@@ -22,6 +23,7 @@ export default function Employees() {
   const { showToast } = useToast();
   const labels = useLabels();
   const [employees, setEmployees] = useState<Employee[] | null>(null);
+  const [tab, setTab] = useState<"team" | "payroll">("team");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
@@ -132,7 +134,20 @@ export default function Employees() {
         )}
       </div>
 
-      <div className="card">
+      {canManage && (
+        <div className="tabs">
+          <button className={`tab ${tab === "team" ? "active" : ""}`} onClick={() => setTab("team")}>
+            <Users size={16} /> {t("payroll.tabTeam")}
+          </button>
+          <button className={`tab ${tab === "payroll" ? "active" : ""}`} onClick={() => setTab("payroll")}>
+            <Wallet size={16} /> {t("payroll.title")}
+          </button>
+        </div>
+      )}
+
+      {tab === "payroll" && <Payroll />}
+
+      <div className="card" style={tab === "payroll" ? { display: "none" } : undefined}>
         {employees === null ? (
           <div className="card-pad">
             <SkeletonRows rows={5} height={52} />

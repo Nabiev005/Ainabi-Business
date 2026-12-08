@@ -3315,5 +3315,43 @@
     "receiptLine": "Trade-in: {{name}}{{serial}}",
     "paid": "Оплачено деньгами",
     "doneHint": "Из них {{amount}} — {{name}} (trade-in)"
+  },
+  "payroll": {
+    "title": "Зарплата",
+    "tabTeam": "Команда",
+    "prev": "Предыдущий месяц",
+    "next": "Следующий месяц",
+    "print": "Печать",
+    "empty": "В этом месяце нет сотрудников или продаж",
+    "total": "Итого",
+    "col": {
+      "employee": "Сотрудник",
+      "sold": "Продал",
+      "profit": "Прибыль",
+      "terms": "Условия",
+      "salary": "Оклад",
+      "commission": "Процент",
+      "toPay": "К выплате"
+    },
+    "terms": {
+      "NONE": "Только оклад",
+      "SALES": "{{percent}}% от продаж",
+      "PROFIT": "{{percent}}% от прибыли"
+    },
+    "type": {
+      "NONE": "Нет",
+      "SALES": "От продаж",
+      "PROFIT": "От прибыли"
+    },
+    "salesCount_one": "{{count}} продажа",
+    "salesCount_few": "{{count}} продажи",
+    "salesCount_many": "{{count}} продаж",
+    "salesCount_other": "{{count}} продажи",
+    "editTitle": "Условия оплаты",
+    "commissionOf": "Процент от",
+    "percent": "Процент, %",
+    "hintSales": "От суммы продаж за вычетом возвратов.",
+    "hintProfit": "Продажи минус себестоимость. При убытке — 0.",
+    "saved": "Условия сохранены"
   }
 }

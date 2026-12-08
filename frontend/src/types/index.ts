@@ -673,8 +673,34 @@ export interface Employee {
   status: EmployeeStatus;
   locationId: string | null;
   locationName: string | null;
+  /** Pay: fixed monthly salary + percent of sales or profit. */
+  baseSalary?: number;
+  commissionType?: CommissionType;
+  commissionPercent?: number;
   lastLoginAt: string | null;
   createdAt: string;
+}
+
+export type CommissionType = "NONE" | "SALES" | "PROFIT";
+
+export interface PayrollRow {
+  employeeId: string;
+  name: string;
+  role: Role;
+  salesCount: number;
+  revenue: number;
+  profit: number;
+  commissionType: CommissionType;
+  commissionPercent: number;
+  commission: number;
+  baseSalary: number;
+  toPay: number;
+}
+
+export interface Payroll {
+  month: string;
+  rows: PayrollRow[];
+  totals: { revenue: number; commission: number; baseSalary: number; toPay: number };
 }
 
 export interface StockMovement {

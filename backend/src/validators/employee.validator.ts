@@ -16,6 +16,10 @@ export const updateEmployeeSchema = z.object({
   status: z.enum(["ACTIVE", "INACTIVE"]).optional(),
   // null = back to the default location.
   locationId: z.string().optional().nullable(),
+  // Pay (owner only — the whole route is employees.manage).
+  baseSalary: z.coerce.number().min(0).max(100_000_000).optional(),
+  commissionType: z.enum(["NONE", "SALES", "PROFIT"]).optional(),
+  commissionPercent: z.coerce.number().min(0).max(100, "Пайыз 0дон 100гө чейин").optional(),
 });
 
 export const resetEmployeePasswordSchema = z.object({

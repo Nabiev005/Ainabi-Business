@@ -3307,5 +3307,41 @@
     "receiptLine": "Trade-in: {{name}}{{serial}}",
     "paid": "Акча менен төлөндү",
     "doneHint": "Мындан {{amount}} — {{name}} (trade-in)"
+  },
+  "payroll": {
+    "title": "Айлык",
+    "tabTeam": "Команда",
+    "prev": "Мурунку ай",
+    "next": "Кийинки ай",
+    "print": "Басып чыгаруу",
+    "empty": "Бул айда кызматкер же сатуу жок",
+    "total": "Жалпы",
+    "col": {
+      "employee": "Кызматкер",
+      "sold": "Сатты",
+      "profit": "Пайда",
+      "terms": "Шарты",
+      "salary": "Айлык",
+      "commission": "Пайызы",
+      "toPay": "Төлөнөт"
+    },
+    "terms": {
+      "NONE": "Айлык гана",
+      "SALES": "Сатуудан {{percent}}%",
+      "PROFIT": "Пайдадан {{percent}}%"
+    },
+    "type": {
+      "NONE": "Жок",
+      "SALES": "Сатуудан",
+      "PROFIT": "Пайдадан"
+    },
+    "salesCount_one": "{{count}} сатуу",
+    "salesCount_other": "{{count}} сатуу",
+    "editTitle": "Айлык шарты",
+    "commissionOf": "Пайыз эмнеден",
+    "percent": "Пайыз, %",
+    "hintSales": "Кайтарылгандардан кийинки сатуунун суммасынан.",
+    "hintProfit": "Сатуу минус өздүк нарк. Зыян болсо, пайыз 0.",
+    "saved": "Шарт сакталды"
   }
 }
