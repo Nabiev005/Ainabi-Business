@@ -2,6 +2,32 @@ import { createContext, ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import type { Business, Session } from "../types";
 import * as authService from "../services/auth.service";
 import { AUTH_LOGOUT_EVENT, tokenStore } from "../services/tokenStore";
+import { isNetworkError } from "../utils/offline";
+
+/**
+ * The last session (who is signed in, the business and its settings — no
+ * token) so the till still opens with no internet. Tokens stay in memory and
+ * in the httpOnly cookie; once online, the next request refreshes them.
+ */
+const SESSION_CACHE_KEY = "ainabi_session_cache";
+
+function rememberSession(session: Session | null) {
+  try {
+    if (session) localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_CACHE_KEY);
+  } catch {
+    /* storage blocked: offline start just won't work */
+  }
+}
+
+function cachedSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(SESSION_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    return null;
+  }
+}
 
 interface AuthContextValue {
   session: Session | null;
@@ -23,7 +49,14 @@ interface AuthContextValue {
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSessionState] = useState<Session | null>(null);
+  const setSession = useCallback((next: Session | null | ((prev: Session | null) => Session | null)) => {
+    setSessionState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      rememberSession(value);
+      return value;
+    });
+  }, []);
   const [isLoading, setIsLoading] = useState(true);
   const bootstrapped = useRef(false);
 
@@ -45,8 +78,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await authService.refresh();
         tokenStore.setAccessToken(result.accessToken);
         setSession(result.session);
-      } catch {
-        clearSession();
+      } catch (error) {
+        // No internet: open with the last session; it refreshes once online.
+        const cached = isNetworkError(error) ? cachedSession() : null;
+        if (cached) setSessionState(cached);
+        else clearSession();
       } finally {
         setIsLoading(false);
       }

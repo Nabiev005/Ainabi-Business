@@ -41,7 +41,7 @@ import * as productService from "../../services/product.service";
 import * as categoryService from "../../services/category.service";
 import * as customerService from "../../services/customer.service";
 import * as saleService from "../../services/sale.service";
-import type { SaleItemPayload } from "../../services/sale.service";
+import type { CreateSalePayload, SaleItemPayload } from "../../services/sale.service";
 import { ProductSearchBox } from "../../components/ProductSearchBox";
 import * as shiftService from "../../services/shift.service";
 import * as reservationService from "../../services/reservation.service";
@@ -59,6 +59,22 @@ import { CustomerBriefCard } from "./CustomerBriefCard";
 import { TrustStrip } from "../../components/TrustStrip";
 import { ReferrerPicker } from "../../components/ReferrerPicker";
 import { TradeInModal, type TradeInDraft } from "./TradeInModal";
+import {
+  cacheCategories,
+  cacheCustomers,
+  cachedCatalog,
+  cachedCategories,
+  cachedCustomers,
+  catalogAge,
+  enqueueSale,
+  findCachedByBarcode,
+  isNetworkError,
+  newClientRef,
+  refreshCatalog,
+  searchCatalog,
+  takeFromCachedStock,
+  useOnline,
+} from "../../utils/offline";
 import { InstallmentPanel, installmentMath, loadInstallmentDefaults, saveInstallmentDefaults, type InstallmentForm } from "./InstallmentPanel";
 import "./Pos.css";
 
@@ -353,22 +369,56 @@ export default function Pos() {
     if (!locationId && myLocation) setLocationId(myLocation.id);
   }, [myLocation, locationId]);
 
+  const online = useOnline();
+  const businessId = business?.id;
+  // Offline: the till works from the catalog kept on this device.
+  const fromCache = useCallback(() => {
+    if (!businessId || !locationId) return;
+    setProducts(searchCatalog(cachedCatalog(businessId, locationId), debouncedSearch, activeCategory));
+  }, [businessId, locationId, debouncedSearch, activeCategory]);
+
   const loadProducts = useCallback(() => {
     if (!locationId) return;
+    if (!navigator.onLine) {
+      fromCache();
+      return;
+    }
     productService
       .listProducts({ search: debouncedSearch || undefined, categoryId: activeCategory || undefined, status: "ACTIVE", pageSize: 200, locationId })
       .then((res) => setProducts(res.items))
-      .catch((error) => showToast({ variant: "error", title: t("pos.loadFailed"), message: extractErrorMessage(error) }));
-  }, [debouncedSearch, activeCategory, locationId, showToast, t]);
+      .catch((error) => {
+        if (isNetworkError(error)) fromCache();
+        else showToast({ variant: "error", title: t("pos.loadFailed"), message: extractErrorMessage(error) });
+      });
+  }, [debouncedSearch, activeCategory, locationId, showToast, t, fromCache]);
 
   useEffect(() => {
     loadProducts();
-  }, [loadProducts]);
+  }, [loadProducts, online]);
+
+  // Keep the offline catalog fresh while online (every 10 minutes at most).
+  useEffect(() => {
+    if (!online || !businessId || !locationId || catalogAge(businessId, locationId) < 10 * 60_000) return;
+    refreshCatalog(businessId, locationId).catch(() => undefined);
+  }, [online, businessId, locationId]);
 
   useEffect(() => {
-    categoryService.listCategories().then(setCategories).catch(() => undefined);
-    customerService.listCustomers().then(setCustomers).catch(() => undefined);
-  }, []);
+    if (!businessId) return;
+    categoryService
+      .listCategories()
+      .then((list) => {
+        setCategories(list);
+        cacheCategories(businessId, list);
+      })
+      .catch(() => setCategories(cachedCategories<Category>(businessId)));
+    customerService
+      .listCustomers()
+      .then((list) => {
+        setCustomers(list);
+        cacheCustomers(businessId, list);
+      })
+      .catch(() => setCustomers(cachedCustomers(businessId)));
+  }, [businessId]);
 
   useEffect(() => {
     if (!business?.requireShift) {
@@ -600,7 +650,13 @@ export default function Pos() {
       const { scan, ...product } = await productService.findByBarcode(code, locationId);
       addToCart(product, { packageId: scan?.packageId ?? null, quantity: scan?.quantity ?? undefined, serial: scan?.serial });
       return true;
-    } catch {
+    } catch (error) {
+      // Offline: look the barcode up in the catalog kept on this device.
+      const hit = isNetworkError(error) && businessId && locationId ? findCachedByBarcode(cachedCatalog(businessId, locationId), code) : null;
+      if (hit) {
+        addToCart(hit.product, { packageId: hit.packageId });
+        return true;
+      }
       showToast({ variant: "error", title: t("pos.productNotFoundTitle"), message: t("pos.productNotFoundMessage", { barcode: code }) });
       return false;
     }
@@ -624,7 +680,7 @@ export default function Pos() {
   // "+4.4%" next to the surcharge: how much it raised the price.
   const surchargePercent = afterDiscount > 0 && surcharge > 0 ? Math.round((surcharge / afterDiscount) * 1000) / 10 : 0;
   // Loyalty points: never more than the customer has or the owner allows per receipt.
-  const bonusOn = hasLoyalty && !!business?.bonusEnabled && !!selectedCustomer;
+  const bonusOn = hasLoyalty && !!business?.bonusEnabled && !!selectedCustomer && navigator.onLine;
   const bonusMax = bonusOn
     ? Math.max(0, Math.min(selectedCustomer?.bonusBalance ?? 0, Math.floor((payable * Number(business?.bonusMaxSpendPercent ?? 0)) / 100)))
     : 0;
@@ -673,9 +729,7 @@ export default function Pos() {
       return;
     }
     setPrescriptionAsk(false);
-    setCompleting(true);
-    try {
-      const sale = await saleService.createSale({
+    const payload: CreateSalePayload = {
         items: saleItems(cart),
         discount: appliedDiscount,
         surcharge,
@@ -689,8 +743,58 @@ export default function Pos() {
         bonusUsed: appliedBonus,
         reservationId: reservation?.id ?? null,
         tradeIn: tradeIn?.payload ?? null,
-      });
+    };
+    if (!navigator.onLine) {
+      saveOffline(payload);
+      return;
+    }
+    setCompleting(true);
+    try {
+      const sale = await saleService.createSale(payload);
       setLastSale(sale);
+      resetAfterSale();
+      if (sale.customer) customerService.listCustomers().then(setCustomers).catch(() => undefined);
+      loadProducts();
+    } catch (error) {
+      if (isNetworkError(error)) saveOffline(payload);
+      else showToast({ variant: "error", title: t("pos.summary.saleFailedTitle"), message: extractErrorMessage(error) });
+    } finally {
+      setCompleting(false);
+    }
+  }
+
+  /** What can be sold with no internet: cash, card or QR, nothing that needs the server's checks. */
+  const offlineAllowed = (p: CreateSalePayload) =>
+    p.paymentMethod !== "DEBT" && !p.installment && !p.tradeIn && !p.reservationId && !p.bonusUsed;
+
+  /** No internet: the sale waits on this device and is sent once online. */
+  function saveOffline(payload: CreateSalePayload) {
+    if (!businessId || !locationId) return;
+    if (!offlineAllowed(payload)) {
+      showToast({ variant: "error", title: t("offline.notAllowedTitle"), message: t("offline.notAllowed") });
+      return;
+    }
+    const queued = enqueueSale(businessId, {
+      clientRef: newClientRef(),
+      soldAt: new Date().toISOString(),
+      payload,
+      total,
+      itemCount: cart.reduce((n, l) => n + l.quantity, 0),
+    });
+    if (!queued) {
+      showToast({ variant: "error", title: t("offline.storageFull") });
+      return;
+    }
+    // The stock shown offline goes down too.
+    const used = new Map<string, number>();
+    for (const line of cart) used.set(line.product.id, (used.get(line.product.id) ?? 0) + baseQuantity(line));
+    const list = takeFromCachedStock(businessId, locationId, used);
+    setProducts(searchCatalog(list, debouncedSearch, activeCategory));
+    showToast({ variant: "success", title: t("offline.savedTitle", { amount: formatMoney(total) }), message: t("offline.saved") });
+    resetAfterSale();
+  }
+
+  function resetAfterSale() {
       setCart([]);
       setDiscount(0);
       setSurcharge(0);
@@ -701,17 +805,10 @@ export default function Pos() {
       setInstallment(loadInstallmentDefaults());
       setBonusUse(0);
       if (reservation) detachReservation();
-      if (sale.customer) customerService.listCustomers().then(setCustomers).catch(() => undefined);
       setCustomerId("");
       setPaymentMethod("CASH");
       setCashGiven("");
       setSerialSuggestions({});
-      loadProducts();
-    } catch (error) {
-      showToast({ variant: "error", title: t("pos.summary.saleFailedTitle"), message: extractErrorMessage(error) });
-    } finally {
-      setCompleting(false);
-    }
   }
 
   const productFields = business?.productFields;
@@ -1044,6 +1141,7 @@ export default function Pos() {
             </div>
           )}
           {cart.length > 0 &&
+            (online || tradeIn) &&
             (tradeIn ? (
               <div className="pos-summary-row pos-trade-in" style={{ alignItems: "center" }}>
                 <button type="button" className="pos-trade-in-label" onClick={() => setTradeInOpen(true)}>
@@ -1073,6 +1171,8 @@ export default function Pos() {
                 <button
                   key={value}
                   className={`pos-payment-btn ${paymentMethod === value && !installmentOn ? "active" : ""}`}
+                  disabled={!online && value === "DEBT"}
+                  title={!online && value === "DEBT" ? t("offline.notAllowed") : undefined}
                   onClick={() => {
                     setPaymentMethod(value);
                     setInstallmentOn(false);
@@ -1085,6 +1185,7 @@ export default function Pos() {
             })}
             <button
               className={`pos-payment-btn ${installmentOn ? "active" : ""}`}
+              disabled={!online}
               onClick={() => {
                 setPaymentMethod("DEBT");
                 setInstallmentOn(true);
