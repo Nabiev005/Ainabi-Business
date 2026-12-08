@@ -239,6 +239,7 @@ async function bookGoods(order: OrderRow, businessId: string, employeeId: string
         items: order.items.map((i) => ({ productId: i.productId, quantity: toNumber(i.quantity) })),
         discount: 0,
         surcharge: 0,
+        offline: false,
         paymentMethod: input.paymentMethod ?? "CASH",
         customerId: null,
         locationId: null,

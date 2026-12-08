@@ -29,6 +29,11 @@ export async function createSale(
   input: CreateSaleInput,
   agreedPrices?: Map<string, number>,
 ) {
+  // Offline till retrying a sale it already sent: answer with that sale.
+  if (input.clientRef) {
+    const known = await prisma.sale.findUnique({ where: { businessId_clientRef: { businessId, clientRef: input.clientRef } }, select: { id: true } });
+    if (known) return getSale(businessId, known.id);
+  }
   const productIds = [...new Set(input.items.map((i) => i.productId))];
   const [products, business] = await Promise.all([
     prisma.product.findMany({ where: { id: { in: productIds }, businessId }, include: { packages: true, stage: true } }),
@@ -53,7 +58,8 @@ export async function createSale(
   }
 
   const shift = await findOpenShift(prisma, businessId, employeeId);
-  if (business.requireShift && !shift) {
+  // An offline sale already happened: it joins the open shift if there is one.
+  if (business.requireShift && !shift && !input.offline) {
     throw ApiError.badRequest("Адегенде кассалык сменаны ачыңыз.");
   }
 
@@ -269,6 +275,9 @@ export async function createSale(
           tradeInAmount,
           tradeInProductId,
           tradeInSerial,
+          clientRef: input.clientRef || null,
+          offline: input.offline,
+          ...(input.offline && input.soldAt ? { createdAt: new Date(input.soldAt) } : {}),
         },
       });
 
@@ -329,7 +338,9 @@ export async function createSale(
           productId: line.product.id,
           locationId,
           delta: -line.baseQuantity,
-          requireAvailable: true,
+          // Offline, the goods were already handed over: record it even if
+          // stock now reads short (another till sold the last one meanwhile).
+          requireAvailable: !input.offline,
         });
         if (business.trackExpiry) await consumeBatches(tx, line.product.id, line.baseQuantity);
         await tx.stockMovement.create({
@@ -382,7 +393,14 @@ export async function createSale(
       return sale;
     },
     { timeout: 20000 },
-  );
+  ).catch(async (error: unknown) => {
+    // The same offline sale arriving twice at once: the other one won.
+    if (input.clientRef && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const known = await prisma.sale.findUnique({ where: { businessId_clientRef: { businessId, clientRef: input.clientRef } }, select: { id: true } });
+      if (known) return known;
+    }
+    throw error;
+  });
 
   return getSale(businessId, sale.id);
 }

@@ -618,6 +618,10 @@ model Sale {
   tradeInAmount     Decimal       @default(0) @db.Decimal(12, 2)
   tradeInProductId  String?
   tradeInSerial     String?
+  // Offline till: the device's own id for this sale (sent again on retry,
+  // written once) and whether it was rung up without internet.
+  clientRef         String?
+  offline           Boolean       @default(false)
   createdAt         DateTime      @default(now())
 
   items             SaleItem[]
@@ -628,6 +632,7 @@ model Sale {
   returns           SaleReturn[]
 
   @@index([businessId, createdAt])
+  @@unique([businessId, clientRef])
   @@map("sales")
 }
 
