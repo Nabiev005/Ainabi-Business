@@ -76,12 +76,15 @@ test("kit: not enough accessory stock fails the whole sale", async () => {
   assert.equal((await stockOf(bag.id)).total, 1);
 });
 
-test("kit: an accessory that needs a serial still needs it and is marked sold", async () => {
+test("kit: an accessory goes without a serial even if its product asks for one; a serial given is still marked sold", async () => {
+  // Owner's call (2026-12-09): kit accessories are counted, not tracked unit by unit.
   const shop = await newShop({ trackSerials: true });
   const laptop = await newProduct(shop, { quantity: 3 });
   const headset = await newProduct(shop, { quantity: 3, serialNumbers: ["HS-001", "HS-002"] });
   assert.equal(headset.requiresSerial, true);
-  await assert.rejects(sell(shop, [{ productId: laptop.id, quantity: 1 }, { productId: headset.id, quantity: 1, kitOf: 0 }]), status(400));
+  await sell(shop, [{ productId: laptop.id, quantity: 1 }, { productId: headset.id, quantity: 2, kitOf: 0 }]);
+  assert.equal((await stockOf(headset.id)).total, 1);
+
   const sale = await sell(shop, [
     { productId: laptop.id, quantity: 1 },
     { productId: headset.id, quantity: 1, kitOf: 0, serialNumbers: ["HS-001"] },
@@ -89,4 +92,6 @@ test("kit: an accessory that needs a serial still needs it and is marked sold", 
   const unit = await prisma.productSerial.findFirstOrThrow({ where: { businessId: shop.businessId, serial: "HS-001" } });
   assert.equal(unit.status, "SOLD");
   assert.equal(unit.saleId, sale.id);
+  // A sold-as-normal line of the same product still needs its serial.
+  await assert.rejects(sell(shop, [{ productId: headset.id, quantity: 1 }]), status(400));
 });

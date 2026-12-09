@@ -97,9 +97,13 @@ export async function createSale(
     if (item.packageId && !pkg) throw ApiError.badRequest("Таңгак табылган жок.");
 
     let serials: string[] = [];
-    if (product.requiresSerial) {
+    // Kit accessories are counted, not tracked unit by unit (owner's call):
+    // no serial asked, but one given is still recorded and marked sold.
+    const kitLine = item.kitOf != null;
+    if (product.requiresSerial && (!kitLine || item.serialNumbers?.length)) {
       serials = (item.serialNumbers ?? []).map((s) => s.trim().toUpperCase()).filter(Boolean);
-      if (pkg || !Number.isInteger(item.quantity) || serials.length !== item.quantity) {
+      const countOk = kitLine ? serials.length <= item.quantity : serials.length === item.quantity;
+      if (pkg || !Number.isInteger(item.quantity) || !countOk) {
         throw ApiError.badRequest(`"${product.name}" үчүн ар бир даанага IMEI/сериялык номер жазыңыз.`);
       }
       for (const serial of serials) {

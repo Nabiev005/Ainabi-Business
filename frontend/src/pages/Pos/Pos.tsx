@@ -118,7 +118,8 @@ function saleItems(cart: CartLine[]): SaleItemPayload[] {
         productId: line.product.id,
         quantity: line.quantity,
         packageId: line.packageId,
-        ...(line.product.requiresSerial ? { serialNumbers: line.serials.slice(0, line.quantity).map((s) => s.trim()) } : {}),
+        // Kit accessories go without serials (counted, not tracked unit by unit).
+        ...(line.product.requiresSerial && !line.kitOf ? { serialNumbers: line.serials.slice(0, line.quantity).map((s) => s.trim()) } : {}),
         ...(line.kitOf ? { kitOf: mainIndex } : {}),
       });
     }
@@ -709,7 +710,7 @@ export default function Pos() {
     }
     const seen = new Set<string>();
     for (const line of cart) {
-      if (!line.product.requiresSerial) continue;
+      if (!line.product.requiresSerial || line.kitOf) continue;
       const serials = line.serials.slice(0, line.quantity).map((s) => s.trim());
       if (serials.length < line.quantity || serials.some((s) => !s)) {
         showToast({ variant: "error", title: t("pos.serialMissingTitle"), message: t("pos.serialMissingMessage", { name: line.product.name }) });
@@ -1010,7 +1011,7 @@ export default function Pos() {
                       <Trash2 size={15} color="var(--color-danger-text)" />
                     </button>
                   </div>
-                  {line.product.requiresSerial && (
+                  {line.product.requiresSerial && !line.kitOf && (
                     <SerialInputs
                       line={line}
                       units={serialSuggestions[line.product.id] ?? []}
