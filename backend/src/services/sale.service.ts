@@ -29,6 +29,11 @@ export async function createSale(
   input: CreateSaleInput,
   agreedPrices?: Map<string, number>,
 ) {
+  // Offline till retrying a sale it already sent: answer with that sale.
+  if (input.clientRef) {
+    const known = await prisma.sale.findUnique({ where: { businessId_clientRef: { businessId, clientRef: input.clientRef } }, select: { id: true } });
+    if (known) return getSale(businessId, known.id);
+  }
   const productIds = [...new Set(input.items.map((i) => i.productId))];
   const [products, business] = await Promise.all([
     prisma.product.findMany({ where: { id: { in: productIds }, businessId }, include: { packages: true, stage: true } }),
@@ -53,7 +58,8 @@ export async function createSale(
   }
 
   const shift = await findOpenShift(prisma, businessId, employeeId);
-  if (business.requireShift && !shift) {
+  // An offline sale already happened: it joins the open shift if there is one.
+  if (business.requireShift && !shift && !input.offline) {
     throw ApiError.badRequest("Адегенде кассалык сменаны ачыңыз.");
   }
 
@@ -91,9 +97,13 @@ export async function createSale(
     if (item.packageId && !pkg) throw ApiError.badRequest("Таңгак табылган жок.");
 
     let serials: string[] = [];
-    if (product.requiresSerial) {
+    // Kit accessories are counted, not tracked unit by unit (owner's call):
+    // no serial asked, but one given is still recorded and marked sold.
+    const kitLine = item.kitOf != null;
+    if (product.requiresSerial && (!kitLine || item.serialNumbers?.length)) {
       serials = (item.serialNumbers ?? []).map((s) => s.trim().toUpperCase()).filter(Boolean);
-      if (pkg || !Number.isInteger(item.quantity) || serials.length !== item.quantity) {
+      const countOk = kitLine ? serials.length <= item.quantity : serials.length === item.quantity;
+      if (pkg || !Number.isInteger(item.quantity) || !countOk) {
         throw ApiError.badRequest(`"${product.name}" үчүн ар бир даанага IMEI/сериялык номер жазыңыз.`);
       }
       for (const serial of serials) {
@@ -269,6 +279,9 @@ export async function createSale(
           tradeInAmount,
           tradeInProductId,
           tradeInSerial,
+          clientRef: input.clientRef || null,
+          offline: input.offline,
+          ...(input.offline && input.soldAt ? { createdAt: new Date(input.soldAt) } : {}),
         },
       });
 
@@ -329,7 +342,9 @@ export async function createSale(
           productId: line.product.id,
           locationId,
           delta: -line.baseQuantity,
-          requireAvailable: true,
+          // Offline, the goods were already handed over: record it even if
+          // stock now reads short (another till sold the last one meanwhile).
+          requireAvailable: !input.offline,
         });
         if (business.trackExpiry) await consumeBatches(tx, line.product.id, line.baseQuantity);
         await tx.stockMovement.create({
@@ -382,7 +397,14 @@ export async function createSale(
       return sale;
     },
     { timeout: 20000 },
-  );
+  ).catch(async (error: unknown) => {
+    // The same offline sale arriving twice at once: the other one won.
+    if (input.clientRef && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const known = await prisma.sale.findUnique({ where: { businessId_clientRef: { businessId, clientRef: input.clientRef } }, select: { id: true } });
+      if (known) return known;
+    }
+    throw error;
+  });
 
   return getSale(businessId, sale.id);
 }

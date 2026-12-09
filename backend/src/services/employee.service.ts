@@ -1,3 +1,4 @@
+import { toNumber } from "../utils/money";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../utils/ApiError";
 import { hashPassword } from "../utils/password";
@@ -38,6 +39,9 @@ export async function listEmployees(businessId: string) {
     status: e.status,
     locationId: e.locationId,
     locationName: e.location?.name ?? null,
+    baseSalary: toNumber(e.baseSalary),
+    commissionType: e.commissionType,
+    commissionPercent: toNumber(e.commissionPercent),
     lastLoginAt: e.lastLoginAt,
     createdAt: e.createdAt,
   }));
@@ -99,6 +103,9 @@ export async function updateEmployee(businessId: string, id: string, input: Upda
       role: input.role,
       status: input.status,
       ...(input.locationId !== undefined ? { locationId: input.locationId || null } : {}),
+      baseSalary: input.baseSalary,
+      commissionType: input.commissionType,
+      commissionPercent: input.commissionPercent,
     },
     include: { user: true, location: true },
   });
@@ -112,6 +119,9 @@ export async function updateEmployee(businessId: string, id: string, input: Upda
     status: updated.status,
     locationId: updated.locationId,
     locationName: updated.location?.name ?? null,
+    baseSalary: toNumber(updated.baseSalary),
+    commissionType: updated.commissionType,
+    commissionPercent: toNumber(updated.commissionPercent),
     lastLoginAt: updated.lastLoginAt,
     createdAt: updated.createdAt,
   };

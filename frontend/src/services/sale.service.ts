@@ -23,6 +23,10 @@ export interface TradeInPayload extends SerialUnitDetails {
 }
 
 export interface CreateSalePayload {
+  /** Offline till: rung up without internet; clientRef makes a resend harmless. */
+  offline?: boolean;
+  clientRef?: string;
+  soldAt?: string;
   items: SaleItemPayload[];
   discount: number;
   paymentMethod: PaymentMethod;

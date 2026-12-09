@@ -44,6 +44,10 @@ export const createSaleSchema = z
     surcharge: z.coerce.number().nonnegative().max(100_000_000).default(0),
     surchargeNote: z.string().trim().max(200).optional().nullable(),
     tradeIn: tradeInSchema.optional().nullable(),
+    // Offline till: rung up without internet, sent when it came back.
+    offline: z.boolean().default(false),
+    clientRef: z.string().trim().min(1).max(64).optional().nullable(),
+    soldAt: z.string().datetime().optional().nullable(),
     // Installment sale (рассрочка): paymentMethod must be DEBT.
     installment: z
       .object({
@@ -62,6 +66,21 @@ export const createSaleSchema = z
     message: "Карызга сатуу үчүн кардарды тандаңыз",
     path: ["customerId"],
   })
+  .refine((data) => !data.offline || !!data.clientRef, { message: "Офлайн сатууга clientRef керек", path: ["clientRef"] })
+  .refine(
+    (data) => {
+      if (!data.offline || !data.soldAt) return true;
+      const t = Date.parse(data.soldAt);
+      return t <= Date.now() + 10 * 60_000 && t >= Date.now() - 14 * 86_400_000;
+    },
+    { message: "Офлайн сатуунун убактысы туура эмес", path: ["soldAt"] },
+  )
+  // Credit, installments, trade-in, reservations and bonuses need the server's
+  // checks at the moment of sale — not offline.
+  .refine(
+    (data) => !data.offline || (data.paymentMethod !== "DEBT" && !data.installment && !data.tradeIn && !data.reservationId && !data.bonusUsed),
+    { message: "Офлайн режимде накталай, карта же QR гана", path: ["paymentMethod"] },
+  )
   .refine((data) => !data.installment || data.paymentMethod === "DEBT", {
     message: "Рассрочка карыз катары гана жазылат",
     path: ["installment"],
